@@ -56,6 +56,34 @@ namespace MoeGames.Tests
         }
 
         [Test]
+        public void AimPreviewDrawsTheParabola()
+        {
+            var flat = Enumerable.Repeat(500.0, Rules.FIELD_W + 1).ToArray();
+            var none = new List<BodyPos>();
+            var calm = Rules.Preview(flat, 400, 500, 1, 45, 70, Rules.BASE_WEAPONS[0], 0, none, -1);
+            Assert.AreEqual(1, calm.Count, "one shell, one arc");
+            var pts = calm[0].Pts;
+            Assert.Greater(pts.Count, 8);
+            double apex = pts.Min(p => p.y);
+            Assert.Less(apex, pts[0].y - 30, "the shell climbs (smaller y is higher)");
+            Assert.Greater(pts[pts.Count - 1].y, apex + 30, "then it falls");
+            Assert.IsTrue(calm[0].Landed && calm[0].EndX > 1000 && calm[0].EndX < 1500 && Math.Abs(calm[0].EndY - 500) < 8, "45° at power 70 lands on the flat ground ahead");
+            var windy = Rules.Preview(flat, 400, 500, 1, 45, 70, Rules.BASE_WEAPONS[0], 8, none, -1);
+            Assert.Greater(windy[0].EndX, calm[0].EndX + 40, "tail wind carries the same shot further");
+            Assert.AreEqual(0, Rules.Preview(flat, 400, 500, 1, 45, 70, Rules.HEROES.First(h => h.Id == "whitecat").Special, 0, none, -1).Count, "a heal book has no trajectory");
+            var laser = Rules.HEROES.First(h => h.Id == "glasses").Special;
+            var lz0 = Rules.Preview(flat, 200, 500, 1, 15, 10, laser, 0, none, -1);
+            var lzW = Rules.Preview(flat, 200, 500, 1, 15, 10, laser, 9, none, -1);
+            Assert.IsTrue(lz0.Count == 1 && lz0[0].EndX > 2000 && Math.Abs(lz0[0].EndX - lzW[0].EndX) < 1, "laser flies straight off the field and ignores wind");
+            Assert.IsTrue(lz0[0].Pts.Zip(lz0[0].Pts.Skip(1), (a, b) => b.y <= a.y + 0.01).All(ok => ok), "a laser aimed up never curves back down");
+            var tri = Rules.Preview(flat, 400, 500, 1, 50, 60, Rules.BASE_WEAPONS[1], 0, none, -1);
+            Assert.IsTrue(tri.Count == 3 && tri[0].EndX != tri[2].EndX, "the triple shot previews three different arcs");
+            var cluster = Rules.Preview(flat, 400, 500, 1, 70, 80, Rules.HEROES.First(h => h.Id == "redcat").Special, 0, none, -1);
+            Assert.GreaterOrEqual(cluster.Count, 6, "cluster shows the climb plus the five fragments");
+            Assert.IsTrue(cluster.Skip(1).Any(a => a.Landed), "fragments come back down");
+        }
+
+        [Test]
         public void AiAims()
         {
             var flat = Enumerable.Repeat(500.0, Rules.FIELD_W + 1).ToArray();

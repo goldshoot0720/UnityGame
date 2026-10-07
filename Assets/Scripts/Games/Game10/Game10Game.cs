@@ -318,8 +318,50 @@ namespace MoeGames.Game10
                 string uses = cur.Uses[i] < 0 ? "∞" : cur.Uses[i].ToString();
                 if (Gui.Button(r, $"{i + 1}.{w.Name}\n{uses}", 12, cur.Uses[i] == 0 ? Js.Hex("#444455") : Js.Hex("#26304f"), null, cur.Weapon == i) && cur.You) b.Pick(cur, i);
             }
+            DrawAimArc(cx);
             if (b.MsgT > 0) { var c = Color.white; c.a = Mathf.Clamp01((float)b.MsgT * 2); Gui.Label(b.Msg, cx, 100, 26, c, 0.5f, 0.5f, Color.black); }
-            Gui.Label("A/D 移動　W/S 角度　按住 Space 蓄力放開發射　1–4 武器　Q/E 看地圖", cx, H - 10, 14, Color.white, 0.5f, 1f, Color.black);
+            Gui.Label("A/D 移動　W/S 角度　按住 Space 蓄力放開發射　拋物線是落點參考　1–4 武器　Q/E 看地圖", cx, H - 10, 14, Color.white, 0.5f, 1f, Color.black);
+        }
+
+        /// <summary>Dotted flight path for the human tanker. Idle aim uses the previous shot's power
+        /// (or a mid power before the first shot); holding fire follows the charge.</summary>
+        void DrawAimArc(float cx)
+        {
+            if (Event.current != null && Event.current.type != EventType.Repaint) return;
+            if (b.Phase != Phase.Aim) return;
+            var tk = b.Tk;
+            if (!tk.You || !tk.Alive) return;
+            var w = tk.Weapons[tk.Weapon];
+            if (w.Kind == ShotKind.Heal) return;
+            bool live = b.Charging;
+            double power = live ? (tk.Power < 1 ? 1 : tk.Power) : (tk.LastPower > 0 ? tk.LastPower : 55);
+            var bodies = b.Tanks.Select(t => new BodyPos { X = t.X, Y = t.Y, Alive = t.Alive }).ToList();
+            var arcs = Rules.Preview(b.Terrain, tk.X, tk.Y, tk.Facing, tk.Elev, power, w, b.Wind, bodies, tk.I);
+            var col = Js.Hex(w.Color);
+            col.a = live ? 0.95f : 0.78f;
+            var dot = new Color(1f, 0.95f, 0.55f, live ? 1f : 0.9f);
+            foreach (var arc in arcs)
+            {
+                Vector3 prev = default;
+                bool has = false;
+                int n = arc.Pts.Count;
+                int stride = Mathf.Max(1, n / 36);
+                for (int i = 0; i < n; i += stride)
+                {
+                    var sp = Gui.WorldToGui(Cam, W(arc.Pts[i].x, arc.Pts[i].y, -0.4f));
+                    if (sp.z <= 0) { has = false; continue; }
+                    if (has && ((i / stride) & 1) == 0) Gui.Line(prev.x, prev.y, sp.x, sp.y, 3f, col);
+                    prev = sp;
+                    has = true;
+                }
+                if (!arc.Landed) continue;
+                var hit = Gui.WorldToGui(Cam, W(arc.EndX, arc.EndY, -0.4f));
+                if (hit.z <= 0) continue;
+                Gui.Circle(hit.x, hit.y, 6, dot);
+                Gui.Ring(hit.x, hit.y, 11, 2.5f, col);
+            }
+            string tag = w.Kind == ShotKind.Laser ? "直線彈道" : live ? "蓄力中的拋物線" : (tk.LastPower > 0 ? $"拋物線＝上一發力道 {tk.LastPower:F0}" : "拋物線＝參考力道 55");
+            Gui.Label(tag, cx, 80, 14, new Color(1, 1, 1, 0.9f), 0.5f, 0.5f, Color.black);
         }
 
         void DrawOver(float W0, float H)

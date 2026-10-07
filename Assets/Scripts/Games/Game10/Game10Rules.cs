@@ -23,6 +23,14 @@ namespace MoeGames.Game10
 
     public struct Impact { public double X, Y; public int Hit, Steps; }
 
+    /// <summary>One predicted shell path. <see cref="Landed"/> is false when the shell leaves the field or splits.</summary>
+    public class ShotArc
+    {
+        public readonly List<(double x, double y)> Pts = new List<(double, double)>();
+        public bool Landed;
+        public double EndX, EndY;
+    }
+
     public class BodyPos { public double X, Y; public bool Alive; }
 
     public struct AiShot { public double Elev, Power; public int Facing; public double Miss; }
@@ -142,6 +150,70 @@ namespace MoeGames.Game10
         {
             double s = kind == ShotKind.Laser ? LASER_SPEED : power * SPEED_PER_POWER, a = elev * Math.PI / 180;
             return (facing * Math.Cos(a) * s, -Math.Sin(a) * s);
+        }
+
+        /// <summary>One in-flight substep at 60 fps. <see cref="Battle"/> steps shells four times per 1/60 s frame.</summary>
+        public const double PREVIEW_DT = 1.0 / 240;
+
+        /// <summary>Predicted path of the shot a player is lining up. Same muzzle, spread, wind and
+        /// cluster split as a real shell, so the dotted arc lands where the shot will land.</summary>
+        public static List<ShotArc> Preview(double[] terrain, double tankX, double tankY, int facing, double elev, double power, Weapon weapon, double wind, IList<BodyPos> tanks, int shooter)
+        {
+            var arcs = new List<ShotArc>();
+            if (weapon == null || weapon.Kind == ShotKind.Heal) return arcs;
+            if (power <= 0 && weapon.Kind != ShotKind.Laser) return arcs;
+            double a = elev * Math.PI / 180.0;
+            double mx = tankX + facing * Math.Cos(a) * 34, my = tankY - 34 - Math.Sin(a) * 34;
+            int n = Math.Max(1, weapon.Count);
+            for (int k = 0; k < n; k++)
+            {
+                double off = n > 1 ? (k - (n - 1) / 2.0) * weapon.Spread * (180.0 / Math.PI) : 0;
+                var v = LaunchVelocity(facing, elev + off, power, weapon.Kind);
+                Fly(arcs, terrain, mx, my, v.vx, v.vy, wind, tanks, shooter, weapon.Kind);
+            }
+            return arcs;
+        }
+
+        static void Fly(List<ShotArc> arcs, double[] terrain, double x, double y, double vx, double vy, double wind, IList<BodyPos> tanks, int shooter, ShotKind kind)
+        {
+            var arc = new ShotArc();
+            arcs.Add(arc);
+            arc.Pts.Add((x, y));
+            double age = 0;
+            for (int i = 0; i < 4800; i++)
+            {
+                age += PREVIEW_DT;
+                if (kind != ShotKind.Laser) { vx += wind * WIND_ACC * PREVIEW_DT; vy += GRAVITY * PREVIEW_DT; }
+                x += vx * PREVIEW_DT; y += vy * PREVIEW_DT;
+                if ((i & 3) == 0) arc.Pts.Add((x, y));
+                // Cluster bursts at the apex, then the five fragments each fly on their own.
+                if (kind == ShotKind.Cluster && vy > 0)
+                {
+                    arc.Pts.Add((x, y));
+                    arc.EndX = x; arc.EndY = y;
+                    for (int c = 0; c < 5; c++)
+                        Fly(arcs, terrain, x, y, vx + (c - 2) * 70, -60 + Math.Abs(c - 2) * 20, wind, tanks, shooter, ShotKind.Normal);
+                    return;
+                }
+                int hit = -3;
+                if (x < -60 || x > FIELD_W + 60 || y > FIELD_H + 40) hit = -2;
+                else if (x >= 0 && x <= FIELD_W && y >= Surface(terrain, x)) hit = -1;
+                else if (tanks != null)
+                {
+                    for (int k = 0; k < tanks.Count; k++)
+                    {
+                        var b = tanks[k];
+                        if (!b.Alive || (k == shooter && age < 0.35)) continue;
+                        if (Js.Hypot(x - b.X, y - (b.Y - 18)) < TANK_R) { hit = k; break; }
+                    }
+                }
+                if (hit == -3) continue;
+                arc.Pts.Add((x, y));
+                arc.EndX = x; arc.EndY = y;
+                arc.Landed = hit >= -1;
+                return;
+            }
+            arc.EndX = x; arc.EndY = y;
         }
 
         /// <summary>Integrate one shell until it hits the ground, a tank (index in Hit), or leaves the field (-2).</summary>
