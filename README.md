@@ -40,7 +40,7 @@
   - 預設網址 `http://localhost:8080/`，可指定埠號：`start.bat 9000`／`./start.sh 9000`
 - **Android**：`MoeGames.apk`
 - **Windows**：`MoeGames-Windows.zip`（解壓後執行 `MoeGames.exe`）
-- **macOS**：`MoeGames-macOS.zip`（未簽章：第一次開啟請按右鍵 →「打開」）
+- **macOS**：`MoeGames-macOS.dmg`（未簽章：第一次開啟請按右鍵 →「打開」，或把 App 拖進 Applications）。同內容的 `MoeGames-macOS.zip` 也在 Release 上。
 
 ## 操作
 
