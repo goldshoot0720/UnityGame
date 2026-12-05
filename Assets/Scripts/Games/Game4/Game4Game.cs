@@ -9,7 +9,8 @@ namespace MoeGames.Game4
     [MoeGame(4)]
     public class Game4Game : MiniGame
     {
-        public override TouchLayout Touch => new TouchLayout().Button("跳", KeyCode.Z).Button("射擊", KeyCode.X).Button("武器", KeyCode.E).Button("E罐", KeyCode.R).Button("M罐", KeyCode.M).Button("暫停", KeyCode.P);
+        readonly TouchLayout controls = new TouchLayout().Button("跳", KeyCode.Z).Button("射擊", KeyCode.X).Button("武器", KeyCode.E).Button("E罐", KeyCode.R).Button("M罐", KeyCode.M).Button("暫停", KeyCode.P);
+        public override TouchLayout Touch => scr == Scr.Play ? controls : null;
 
         protected override string Backdrop => "bg_final";
 
@@ -85,6 +86,7 @@ namespace MoeGames.Game4
         {
             scr = Scr.Stages;
             note = Run.Outcome == "win" ? Run.Message : Run.Outcome == "lose" ? "GAME OVER……再挑戰一次！" : "";
+            if (Run.Outcome == "win" || Run.Outcome == "lose") RecordResult(Run.Outcome == "win", false);
             Run.Outcome = "none";
             st = null;
             RenderSettings.fog = false;
@@ -132,6 +134,7 @@ namespace MoeGames.Game4
             Sfx.StopMusic();
             Sfx.Notes("C5 E5 G5 C6 G5 E5 G5 C6:4", 0.14f, Wave.Square, 0.35f);
             lineup = ShowLineup(Data.CHARACTERS.Select(c => Model(c.Key)).ToList(), "#2a1040", "#fff3a0");
+            RecordResult(true);
         }
 
         // ── stage building ──
@@ -259,13 +262,14 @@ namespace MoeGames.Game4
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Down(KeyCode.Z, KeyCode.Space, KeyCode.Return) || In.MouseDown(0)) GoHeroes();
+                    if (In.Down(KeyCode.Z, KeyCode.Space, KeyCode.Return) || Gui.TitleStartClick) GoHeroes();
                     break;
                 case Scr.Heroes:
                     if (In.LeftDown) heroIdx = (heroIdx + 7) % 8;

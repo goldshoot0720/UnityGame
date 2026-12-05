@@ -8,7 +8,8 @@ namespace MoeGames.Game7
     [MoeGame(7)]
     public class Game7Game : MiniGame
     {
-        public override TouchLayout Touch => new TouchLayout().Button("射擊", KeyCode.J).Button("衝刺", KeyCode.Space);
+        readonly TouchLayout controls = new TouchLayout().Button("射擊", KeyCode.J).Button("衝刺", KeyCode.Space);
+        public override TouchLayout Touch => scr == Scr.Arena ? controls : null;
 
         enum Scr { Title, Select, Arena, Over }
 
@@ -77,6 +78,7 @@ namespace MoeGames.Game7
             reason = sim.Reason;
             lineup = ShowLineup(stats.Take(3).Select(s => s.Id).ToList(), "#6b2a8a", "#ffd6e4", 1.5f, 1.6f);
             bool won = stats.Count > 0 && stats[0].You;
+            RecordResult(won);
             if (won) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, Wave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, Wave.Triangle, 0.4f);
         }
@@ -140,13 +142,14 @@ namespace MoeGames.Game7
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Confirm || In.MouseDown(0)) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
+                    if (In.Confirm || Gui.TitleStartClick) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
                     break;
                 case Scr.Select:
                     if (In.Back) { GoTitle(); return; }

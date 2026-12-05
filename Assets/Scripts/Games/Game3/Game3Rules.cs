@@ -139,9 +139,8 @@ namespace MoeGames.Game3
 
         public static string FmtTime(double s)
         {
-            int m = (int)Math.Floor(s / 60);
-            double sec = s - m * 60;
-            return $"{m}:{(sec < 10 ? "0" : "")}{sec.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}";
+            long ticks = (long)Math.Round(s * 100, MidpointRounding.AwayFromZero);
+            return $"{ticks / 6000}:{ticks / 100 % 60:00}.{ticks % 100:00}";
         }
     }
 

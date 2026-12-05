@@ -86,7 +86,9 @@ namespace MoeGames
 #endif
 
         /// <summary>True while a modal overlay (the guide book) owns the input; games see no input then.</summary>
-        public static bool Blocked;
+        static int consumedFrame = -1;
+        public static bool Blocked => GuideBook.IsOpen || consumedFrame == Time.frameCount || TouchPad.RotationRequired;
+        internal static void ConsumeFrame() => consumedFrame = Time.frameCount;
         // Keyboard + touch overlay (TouchPad injects virtual keys; the simulated mouse is ignored while
         // a finger is on a touch control). KeyCode.Mouse1 from the pad acts as a right click.
         public static bool Down(KeyCode k) => !Blocked && (RawDown(k) || TouchPad.Down(k));

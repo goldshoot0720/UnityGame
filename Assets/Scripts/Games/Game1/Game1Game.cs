@@ -10,7 +10,8 @@ namespace MoeGames.Game1
     [MoeGame(1)]
     public class Game1Game : MiniGame
     {
-        public override TouchLayout Touch => TouchLayout.TapOnly.Button("揮棒\n投球", KeyCode.Space);
+        readonly TouchLayout controls = TouchLayout.TapOnly.Button("揮棒\n投球", KeyCode.Space);
+        public override TouchLayout Touch => scr == Scr.Play ? controls : null;
 
         protected override string Backdrop => "stadium";
 
@@ -114,6 +115,7 @@ namespace MoeGames.Game1
             var winTeam = w == "tie" ? null : w == "home" ? gs.Home : gs.Away;
             lineup = ShowLineup(winTeam != null ? Members(winTeam) : Cast.Ids.ToList(), "#2f7d32", "#e8d8b0", 1.4f);
             bool won = UserWon();
+            RecordResult(won);
             if (won) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, Wave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, Wave.Triangle, 0.4f);
         }
@@ -330,13 +332,14 @@ namespace MoeGames.Game1
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Confirm || In.MouseDown(0)) { Sfx.Notes("C5 E5 G5 C6:2", 0.07f, Wave.Square, 0.4f); GoSelect(); }
+                    if (In.Confirm || Gui.TitleStartClick) { Sfx.Notes("C5 E5 G5 C6:2", 0.07f, Wave.Square, 0.4f); GoSelect(); }
                     break;
                 case Scr.Select:
                     if (In.LeftDown) userTeam = "whale";

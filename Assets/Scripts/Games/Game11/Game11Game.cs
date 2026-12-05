@@ -10,7 +10,8 @@ namespace MoeGames.Game11
     [MoeGame(11)]
     public class Game11Game : MiniGame
     {
-        public override TouchLayout Touch => TouchLayout.TapOnly.Button("炸彈", KeyCode.X).Button("慢速", KeyCode.LeftShift);
+        readonly TouchLayout controls = TouchLayout.TapOnly.Button("炸彈", KeyCode.X).Button("慢速", KeyCode.LeftShift);
+        public override TouchLayout Touch => scr == Scr.Sortie ? controls : null;
 
         protected override string Backdrop => "space";
 
@@ -95,6 +96,7 @@ namespace MoeGames.Game11
             stageReached = s.Stage;
             if (finalScore > hi) { hi = finalScore; PlayerPrefs.SetInt(HiKey, hi); }
             lineup = ShowLineup(new List<string> { pilot }, "#1a1a4a", "#7fd8ff", 1f, 2.2f);
+            RecordResult(won);
             if (won) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, SfxWave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, SfxWave.Triangle, 0.4f);
         }
@@ -135,18 +137,19 @@ namespace MoeGames.Game11
             float off = (scroll * U) % h;
             // Tile 1 covers the field at off = 0; both slide down and wrap seamlessly after one tile height.
             float top = (float)Rules.PF_H * U * 0.5f;
-            for (int i = 0; i < 2; i++) bgTiles[i].localPosition = new Vector3(0, -1.1f, top + h / 2 - off - i * h + (h < top * 2 ? 0 : 0));
+            for (int i = 0; i < 2; i++) bgTiles[i].localPosition = new Vector3(0, -1.1f, top + h / 2 - off - i * h);
         }
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Confirm || In.MouseDown(0)) { Sfx.Notes("C5 E5 G5", 0.07f, SfxWave.Square, 0.3f); GoSelect(); }
+                    if (In.Confirm || Gui.TitleStartClick) { Sfx.Notes("C5 E5 G5", 0.07f, SfxWave.Square, 0.3f); GoSelect(); }
                     break;
                 case Scr.Select:
                     if (In.Back) { GoTitle(); return; }

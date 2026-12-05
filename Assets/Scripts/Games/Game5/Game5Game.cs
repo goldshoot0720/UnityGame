@@ -9,7 +9,8 @@ namespace MoeGames.Game5
     [MoeGame(5)]
     public class Game5Game : MiniGame
     {
-        public override TouchLayout Touch => new TouchLayout().Button("輕拳", KeyCode.J).Button("重拳", KeyCode.K).Button("必殺", KeyCode.L).Button("輕腳", KeyCode.U).Button("重腳", KeyCode.I).Button("超必", KeyCode.O);
+        readonly TouchLayout controls = new TouchLayout().Button("輕拳", KeyCode.J).Button("重拳", KeyCode.K).Button("必殺", KeyCode.L).Button("輕腳", KeyCode.U).Button("重腳", KeyCode.I).Button("超必", KeyCode.O);
+        public override TouchLayout Touch => scr == Scr.Fight ? controls : null;
 
         protected override string Backdrop => "stages_1";
 
@@ -121,6 +122,7 @@ namespace MoeGames.Game5
             int wi = winner == 0 ? p1 : p2;
             lineup = ShowLineup(new List<string> { Model(wi) }, "#3a0a1a", "#fff3a0", 1f, 2.2f);
             bool youWin = mode == "vs" || winner == 0;
+            RecordResult(mode == "cpu" && winner == 0);
             if (youWin) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, Wave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, Wave.Triangle, 0.4f);
         }
@@ -220,6 +222,7 @@ namespace MoeGames.Game5
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
@@ -479,11 +482,12 @@ namespace MoeGames.Game5
                 case Scr.Title:
                     {
                         Gui.Label("萌友格鬥王", cx, H * 0.2f, 64, Js.Hex("#fff3a0"), 0.5f, 0.5f, Js.Hex("#6a1010"));
+                        Gui.TitleGuide();
                         string[] labels = { "單人對戰電腦", "雙人對戰", $"電腦難度：{Roster.DIFFS[difficulty]}" };
                         for (int i = 0; i < 3; i++)
                         {
                             var r = new Rect(cx - 160, H * 0.3f + i * 64, 320, 54);
-                            if (Gui.Hover(r)) titleSel = i;
+                            if (Gui.PointerMovedOver(r)) titleSel = i;
                             if (Gui.Button(r, labels[i], 26, null, null, i == titleSel)) TitlePick(i);
                         }
                         Gui.Label("↑↓ 選擇　Space 確認　Esc 回到遊戲大廳", cx, H - 16, 16, Js.Hex("#cccccc"), 0.5f, 0.5f, Color.black);

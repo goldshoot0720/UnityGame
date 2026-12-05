@@ -278,7 +278,8 @@ namespace MoeGames
         static bool inModal;
         public static void BeginModal() => inModal = true;
         public static void EndModal() => inModal = false;
-        static bool Swallowed => Time.frameCount == swallowFrame || (ModalOpen && !inModal);
+        static bool Swallowed => Time.frameCount == swallowFrame || TouchPad.RotationRequired ||
+            (TouchPad.PointerOnControls && !inModal) || (ModalOpen && !inModal);
 
         /// <summary>A rounded button; returns true on the frame it is clicked.</summary>
         public static bool Button(Rect r, string text, float size = 24f, Color? color = null, Color? hover = null, bool selected = false, bool enabled = true)
@@ -312,7 +313,27 @@ namespace MoeGames
             return true;
         }
 
-        public static bool Hover(Rect r) => Event.current != null && r.Contains(Event.current.mousePosition);
+        public static bool Hover(Rect r) => Event.current != null && (!ModalOpen || inModal) && r.Contains(Event.current.mousePosition);
+
+        static Vector2 lastPointer;
+        static bool moved;
+        internal static void TrackPointer()
+        {
+            Vector2 pointer = In.MousePos;
+            moved = pointer != lastPointer;
+            lastPointer = pointer;
+        }
+        public static bool PointerMovedOver(Rect r) => moved && Hover(r);
+
+        public static float WrappedHeight(string text, float size, float width, bool bold)
+        {
+            var st = LabelStyle;
+            st.fontSize = Mathf.RoundToInt(size);
+            st.fontStyle = bold ? FontStyle.Bold : FontStyle.Normal;
+            st.wordWrap = true;
+            content.text = text;
+            return st.CalcHeight(content, width);
+        }
 
         /// <summary>A full-width translucent banner with a big line and an optional sub line.</summary>
         public static void Banner(string big, string sub = null, float y = -1, Color? col = null)
@@ -323,28 +344,30 @@ namespace MoeGames
             if (sub != null) Label(sub, W / 2, y + 36, 24, Color.white);
         }
 
-        /// <summary>Standard title card used by every game's title screen.</summary>
+        static Rect TitleGuideRect => new Rect(W - (TouchPad.Active ? 224 : 150), 14, 132, 44);
+        public static bool TitleStartClick => In.MouseDown() && !TitleGuideRect.Contains(In.GuiMouse);
+        public static void TitleGuide()
+        {
+            if (Button(TitleGuideRect, "遊戲指南", 18, ArcadeHub.Ink)) GuideBook.OpenCurrent();
+        }
+
+        /// <summary>Keep the original logo and 3D cast visible above a persistent start prompt.</summary>
         public static void TitleCard(string title, string subtitle, string prompt, float t, Color? titleColor = null)
         {
             float cx = W / 2;
-            // The original game logo (Phaser Game Agent art) when it has been imported.
             var logo = Art.Tex("logo");
-            if (logo)
-            {
-                float lh = H * 0.3f, lw = lh * logo.width / Mathf.Max(1, logo.height);
-                if (lw > W * 0.8f) { lw = W * 0.8f; lh = lw * logo.height / logo.width; }
-                Texture(new Rect(cx - lw / 2, H * 0.02f, lw, lh), logo);
-                Label(title, cx, H * 0.36f, 44, titleColor ?? Js.Hex("#fff6c8"), 0.5f, 0.5f, Js.Hex("#1b2a6b"));
-                if (!string.IsNullOrEmpty(subtitle)) Label(subtitle, cx, H * 0.43f, 22, Color.white, 0.5f, 0.5f, Color.black, W * 0.8f);
-            }
-            else
-            {
-                Label(title, cx, H * 0.24f, 60, titleColor ?? Js.Hex("#fff6c8"), 0.5f, 0.5f, Js.Hex("#1b2a6b"));
-                if (!string.IsNullOrEmpty(subtitle)) Label(subtitle, cx, H * 0.34f, 26, Color.white, 0.5f, 0.5f, Color.black, W * 0.8f);
-            }
-            if (Mathf.Sin(t * 5) > -0.3f) Label(prompt ?? "點擊或按 Space 開始", cx, H * 0.86f, 30, Js.Hex("#ffe066"), 0.5f, 0.5f, Js.Hex("#402000"));
-            Label("G 遊戲指南／攻略　Esc 回到遊戲大廳", cx, H * 0.93f, 18, new Color(1, 1, 1, 0.7f));
-            if (Button(new Rect(W - 190, 20, 170, 50), "遊戲指南", 20, Js.Hex("#2a6fdb"))) GuideBook.OpenCurrent();
+            Texture(new Rect(cx - W * .30f, 16, W * .60f, 146), logo);
+            float titleY = logo ? 192 : 138;
+            Label(title, cx, titleY, 42, titleColor ?? ArcadeHub.Paper, .5f, .5f, ArcadeHub.Ink);
+            if (!string.IsNullOrEmpty(subtitle))
+                Label(subtitle, cx, titleY + 48, 20, Color.white, .5f, .5f, ArcadeHub.Ink, W * .82f);
+            float width = Mathf.Min(460, W - 48);
+            var play = new Rect(cx - width / 2, H - 115, width, 57);
+            Panel(play, ArcadeHub.Ink, ArcadeHub.Lime);
+            Circle(play.x + 22, play.center.y, 4 + Mathf.Sin(t * 2) * .8f, ArcadeHub.Lime);
+            Label(TouchPad.Active ? "點擊開始" : prompt ?? "點擊或按 Space 開始", cx, play.center.y, 24, ArcadeHub.Lime);
+            if (!TouchPad.Active) Label("G 遊戲指南　 Esc 返回大廳", cx, H - 28, 16, Color.white, .5f, .5f, ArcadeHub.Ink);
+            TitleGuide();
         }
     }
 }

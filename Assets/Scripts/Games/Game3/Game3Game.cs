@@ -9,7 +9,9 @@ namespace MoeGames.Game3
     [MoeGame(3)]
     public class Game3Game : MiniGame
     {
-        public override TouchLayout Touch => new TouchLayout { HorizontalOnly = true }.Button("油門", KeyCode.UpArrow).Button("煞車", KeyCode.DownArrow).Button("漂移", KeyCode.LeftShift).Button("道具", KeyCode.Space);
+        readonly TouchLayout controls = new TouchLayout { HorizontalOnly = true }.Button("油門", KeyCode.UpArrow).Button("煞車", KeyCode.DownArrow).Button("漂移", KeyCode.LeftShift).Button("道具", KeyCode.Space);
+        readonly TouchLayout trialControls = new TouchLayout { HorizontalOnly = true }.Button("油門", KeyCode.UpArrow).Button("煞車", KeyCode.DownArrow).Button("漂移", KeyCode.LeftShift);
+        public override TouchLayout Touch => scr != Scr.Race ? null : timeTrial ? trialControls : controls;
 
         protected override string Backdrop => "sky_ocean";
 
@@ -22,6 +24,8 @@ namespace MoeGames.Game3
         float t;
         string racer = "whale";
         int trackIdx;
+        bool timeTrial, newBest;
+        string BestKey(int track) => timeTrial ? $"moekart-trial-best-{track}" : $"moekart-best-{track}";
         CastPicker picker;
         Chibi[] lineup;
         RaceSim sim;
@@ -76,7 +80,7 @@ namespace MoeGames.Game3
         void GoRace()
         {
             scr = Scr.Race;
-            sim = new RaceSim(trackIdx, racer);
+            sim = new RaceSim(trackIdx, racer, timeTrial: timeTrial);
             sim.Sound += n => Sfx.Play(n);
             sim.Shake += d => Rig.Shake(0.2f, d);
             sim.Done += OnDone;
@@ -85,9 +89,10 @@ namespace MoeGames.Game3
 
         void OnDone(List<RaceResultRow> order, int place, double time)
         {
-            string key = $"moekart-best-{trackIdx}";
+            string key = BestKey(trackIdx);
             double prev = PlayerPrefs.GetFloat(key, 0);
-            if (prev <= 0 || time < prev) PlayerPrefs.SetFloat(key, (float)time);
+            newBest = prev <= 0 || (float)time < (float)prev;
+            if (newBest) { PlayerPrefs.SetFloat(key, (float)time); PlayerPrefs.Save(); }
             result = order;
             resultPlace = place;
             resultTime = time;
@@ -109,6 +114,7 @@ namespace MoeGames.Game3
                 }
             }
             bool podium = place < 3;
+            RecordResult(!timeTrial && place == 0);
             if (podium) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, Wave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, Wave.Triangle, 0.4f);
         }
@@ -316,16 +322,18 @@ namespace MoeGames.Game3
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Confirm || In.MouseDown(0)) { Sfx.Notes("C5 E5 G5 C6:2", 0.07f, Wave.Square, 0.4f); GoSelect(); }
+                    if (In.Confirm || Gui.TitleStartClick) { Sfx.Notes("C5 E5 G5 C6:2", 0.07f, Wave.Square, 0.4f); GoSelect(); }
                     break;
                 case Scr.Select:
                     if (In.Back) { GoTitle(); return; }
+                    if (In.Down(KeyCode.Tab)) timeTrial = !timeTrial;
                     if (In.UpDown) trackIdx = (trackIdx + Data.TRACKS.Length - 1) % Data.TRACKS.Length;
                     if (In.DownDown) trackIdx = (trackIdx + 1) % Data.TRACKS.Length;
                     if (picker.UpdateKeys(lineup) || (In.Down(KeyCode.Return) && picker.Ready)) StartRace();
@@ -421,7 +429,7 @@ namespace MoeGames.Game3
             switch (scr)
             {
                 case Scr.Title:
-                    Gui.TitleCard("萌友卡丁車 GP", "八位萌友　三圈決勝的道具賽車", null, t, Js.Hex("#ffe066"));
+                    Gui.TitleCard("萌友卡丁車 GP", "八人道具賽・單人計時賽", null, t, Js.Hex("#ffe066"));
                     break;
                 case Scr.Select:
                     Gui.Label("選擇車手與賽道", cx, 40, 38, Color.white, 0.5f, 0.5f, Js.Hex("#1b1040"));
@@ -441,11 +449,13 @@ namespace MoeGames.Game3
                         if (Gui.Button(r, "", 20, Js.Hex(tr.Road[0], 0.95f), null, trackIdx == i)) trackIdx = i;
                         Gui.Label(tr.Name, r.center.x, r.y + 24, 22, Color.white, 0.5f, 0.5f, Color.black);
                         Gui.Label(tr.Subtitle, r.center.x, r.y + 50, 14, Js.Hex("#dddddd"));
-                        float best = PlayerPrefs.GetFloat($"moekart-best-{i}", 0);
+                        float best = PlayerPrefs.GetFloat(BestKey(i), 0);
                         if (best > 0) Gui.Label($"最佳 {Data.FmtTime(best)}", r.center.x, r.yMax + 12, 13, Js.Hex("#ffe066"));
                     }
+                    if (Gui.Button(new Rect(cx - 158, 180, 150, 44), "八人道具賽", 18, null, null, !timeTrial)) timeTrial = false;
+                    if (Gui.Button(new Rect(cx + 8, 180, 150, 44), "單人計時賽", 18, null, null, timeTrial)) timeTrial = true;
                     if (Gui.Button(new Rect(cx - 150, H - 70, 300, 56), "出發！", 28, Js.Hex("#d9452b"), Js.Hex("#ff6a47"))) StartRace();
-                    Gui.Label("← → 選車手　↑ ↓ 選賽道　Enter 出發　Esc 返回", cx, H - 8, 15, Js.Hex("#dddddd"), 0.5f, 1f);
+                    Gui.Label("← → 選車手　↑ ↓ 選賽道　Tab 切換模式　Enter 出發　Esc 返回", cx, H - 8, 15, Js.Hex("#dddddd"), 0.5f, 1f);
                     break;
                 case Scr.Race: DrawHud(W, H); break;
                 case Scr.Over: DrawOver(W, H); break;
@@ -457,24 +467,18 @@ namespace MoeGames.Game3
             var me = sim.Me;
             int pl = sim.Place(me) + 1;
             Gui.Panel(new Rect(16, 16, 210, 118));
-            Gui.Label($"第 {pl} 名", 121, 50, 44, pl == 1 ? Js.Hex("#ffe066") : Color.white, 0.5f, 0.5f, Js.Hex("#1b1040"));
+            Gui.Label(timeTrial ? "計時賽" : $"第 {pl} 名", 121, 50, 44, pl == 1 ? Js.Hex("#ffe066") : Color.white, 0.5f, 0.5f, Js.Hex("#1b1040"));
             Gui.Label($"圈數 {Mathf.Min(Data.LAPS, Mathf.Max(1, (int)System.Math.Floor(me.Total / sim.Len) + 1))} / {Data.LAPS}", 121, 102, 22, Js.Hex("#9fe3ff"));
             Gui.Panel(new Rect(W - 236, 16, 220, 118));
             Gui.Label(Data.FmtTime(sim.T), W - 126, 44, 30, Color.white);
             Gui.Label($"{Js.RoundInt(me.Speed * Data.KMH)} km/h", W - 126, 88, 28, me.Boost > 0 ? Js.Hex("#ff9a3c") : Js.Hex("#ffe066"));
-            float best = PlayerPrefs.GetFloat($"moekart-best-{trackIdx}", 0);
+            float best = PlayerPrefs.GetFloat(BestKey(trackIdx), 0);
             if (best > 0) Gui.Label($"最佳 {Data.FmtTime(best)}", W - 126, 118, 16, Js.Hex("#cccccc"));
-            // Item slot.
-            float ix = W / 2 - 56;
-            var itemCol = me.Item != ItemId.None ? Js.Hex(Data.ITEMS[me.Item].color) : new Color(1, 1, 1, 0.33f);
-            Gui.Panel(new Rect(ix, 16, 112, 112), Js.Hex("#0d1433", 0.8f), itemCol);
-            if (me.Item != ItemId.None)
+            if (timeTrial)
             {
-                Gui.Circle(W / 2, 64, 30, itemCol);
-                Gui.Label(Data.ITEMS[me.Item].name.Substring(0, 1), W / 2, 64, 30, Color.white, 0.5f, 0.5f, Color.black);
-                Gui.Label(Data.ITEMS[me.Item].name, W / 2, 114, 17, Color.white);
+                if (sim.LapTimes.Count > 0) Gui.Label($"上一圈　{Data.FmtTime(sim.LapTimes[sim.LapTimes.Count - 1])}", W / 2, 58, 23, Color.white, .5f, .5f, Color.black);
             }
-            else Gui.Label("道具", W / 2, 72, 20, new Color(1, 1, 1, 0.33f));
+            else DrawItemSlot(W, me);
             // Progress strip.
             float px = 30, pw = W - 60, py = H - 16;
             Gui.Rect(px, py - 3, pw, 6, new Color(0, 0, 0, 0.4f));
@@ -494,13 +498,13 @@ namespace MoeGames.Game3
             {
                 int nn = (int)System.Math.Ceiling(sim.Count - 0.6);
                 Gui.Label(nn > 0 ? nn.ToString() : "GO!", W / 2, H * 0.36f, 120, nn > 0 ? Color.white : Js.Hex("#5cffb0"), 0.5f, 0.5f, Js.Hex("#1b1040"));
-                Gui.Label("↑ 油門　← → 轉向　Shift 漂移集氣　Space 使用道具", W / 2, H * 0.52f, 22, Color.white, 0.5f, 0.5f, Color.black);
+                Gui.Label(timeTrial ? "↑ 油門　← → 轉向　Shift 漂移集氣" : "↑ 油門　← → 轉向　Shift 漂移集氣　Space 使用道具", W / 2, H * 0.52f, 22, Color.white, 0.5f, 0.5f, Color.black);
                 Gui.Label("GO 的瞬間按住油門 = 火箭起步", W / 2, H * 0.57f, 18, Js.Hex("#ffe066"), 0.5f, 0.5f, Color.black);
             }
-            else if (sim.Count > -0.8)
+            else if (sim.T < 0.8)
             {
                 var c = Js.Hex("#5cffb0");
-                c.a = Mathf.Clamp01((float)(sim.Count + 0.8) / 0.8f);
+                c.a = Mathf.Clamp01(1 - (float)sim.T / 0.8f);
                 Gui.Label("GO!", W / 2, H * 0.36f, 120, c, 0.5f, 0.5f, Js.Hex("#1b1040"));
             }
             if (sim.MsgT > 0)
@@ -511,14 +515,34 @@ namespace MoeGames.Game3
             }
         }
 
+        void DrawItemSlot(float W, Kart me)
+        {
+            float ix = W / 2 - 56;
+            var itemCol = me.Item != ItemId.None ? Js.Hex(Data.ITEMS[me.Item].color) : new Color(1, 1, 1, 0.33f);
+            Gui.Panel(new Rect(ix, 16, 112, 112), Js.Hex("#0d1433", 0.8f), itemCol);
+            if (me.Item != ItemId.None)
+            {
+                Gui.Circle(W / 2, 64, 30, itemCol);
+                Gui.Label(Data.ITEMS[me.Item].name.Substring(0, 1), W / 2, 64, 30, Color.white, 0.5f, 0.5f, Color.black);
+                Gui.Label(Data.ITEMS[me.Item].name, W / 2, 114, 17, Color.white);
+            }
+            else Gui.Label("道具", W / 2, 72, 20, new Color(1, 1, 1, 0.33f));
+        }
+
         void DrawOver(float W, float H)
         {
             float cx = W / 2;
-            Gui.Label(resultPlace == 0 ? "冠軍！" : $"第 {resultPlace + 1} 名", cx, 70, 72, resultPlace < 3 ? Js.Hex("#ffe066") : Color.white, 0.5f, 0.5f, Js.Hex("#1b1040"));
+            Gui.Label(timeTrial ? (newBest ? "個人最佳！" : "計時完賽！") : resultPlace == 0 ? "冠軍！" : $"第 {resultPlace + 1} 名", cx, 70, 72, resultPlace < 3 ? Js.Hex("#ffe066") : Color.white, 0.5f, 0.5f, Js.Hex("#1b1040"));
             Gui.Label($"完賽時間 {Data.FmtTime(resultTime)}　最佳 {Data.FmtTime(resultBest)}", cx, 130, 22, Color.white, 0.5f, 0.5f, Color.black);
-            var r = new Rect(W - 330, 170, 300, 30 * result.Count + 20);
+            var r = new Rect(W - 330, 170, 300, 30 * (timeTrial ? sim.LapTimes.Count : result.Count) + 20);
             Gui.Panel(r);
-            for (int i = 0; i < result.Count; i++)
+            if (timeTrial)
+                for (int i = 0; i < sim.LapTimes.Count; i++)
+                {
+                    Gui.Label($"第 {i + 1} 圈", r.x + 18, r.y + 24 + i * 30, 18, Color.white, 0, .5f);
+                    Gui.Label(Data.FmtTime(sim.LapTimes[i]), r.xMax - 18, r.y + 24 + i * 30, 18, Color.white, 1, .5f);
+                }
+            else for (int i = 0; i < result.Count; i++)
             {
                 var row = result[i];
                 var col = row.You ? Js.Hex("#ffe066") : Color.white;

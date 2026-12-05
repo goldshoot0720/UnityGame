@@ -8,7 +8,6 @@ namespace MoeGames.Game9
     [MoeGame(9)]
     public class Game9Game : MiniGame
     {
-        public override TouchLayout Touch => TouchLayout.TapOnly;
 
         enum Scr { Title, Select, Board, Over }
 
@@ -73,6 +72,7 @@ namespace MoeGames.Game9
             reason = g.Reason;
             lineup = ShowLineup(results.Select(r => r.Id).ToList(), "#0a1d2e", "#ffd44a", 1.5f, 1.6f);
             bool won = results.Count > 0 && results[0].You;
+            RecordResult(won);
             if (won) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, Wave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, Wave.Triangle, 0.4f);
         }
@@ -147,13 +147,14 @@ namespace MoeGames.Game9
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Confirm || In.MouseDown(0)) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
+                    if (In.Confirm || Gui.TitleStartClick) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
                     break;
                 case Scr.Select:
                     if (In.Back) { GoTitle(); return; }

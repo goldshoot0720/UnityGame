@@ -9,6 +9,24 @@ namespace MoeGames.Tests
     public class Game3RulesTests
     {
         [Test]
+        public void TimeTrialRecordsThreeSplitsAndDeliversOneResult()
+        {
+            var race = new RaceSim(0, "whale", Rand.Seeded(7), timeTrial: true);
+            Assert.AreEqual(1, race.Karts.Count);
+            Assert.AreEqual(0, race.Boxes.Count);
+            int finishes = 0;
+            double result = 0;
+            race.Done += (order, place, time) => { finishes++; result = time; Assert.AreEqual(1, order.Count); };
+            var keys = new DriveInput { Gas = true };
+            for (int i = 0; i < 36000 && finishes == 0; i++) race.Update(1.0 / 60, keys);
+            for (int i = 0; i < 300; i++) race.Update(1.0 / 60, keys);
+            Assert.AreEqual(1, finishes);
+            Assert.AreEqual(3, race.LapTimes.Count);
+            Assert.AreEqual(result, race.LapTimes.Sum(), .00001);
+            Assert.AreEqual(8, new RaceSim(0, "whale", Rand.Seeded(7)).Karts.Count);
+        }
+
+        [Test]
         public void RacersAndTracks()
         {
             Assert.IsTrue(Data.RACERS.Length == 8 && Data.RACERS.All(r => Cast.IndexOf(r.Id) >= 0), "eight racers, each a known character");
@@ -40,7 +58,7 @@ namespace MoeGames.Tests
             var rows = new (double total, double finishT, string n)[] { (100.0, -1.0, "a"), (900.0, -1.0, "b"), (50.0, 40.0, "c"), (60.0, 38.0, "d") };
             var s = Data.Standings(rows, r => r.total, r => r.finishT);
             Assert.AreEqual("dcba", string.Concat(s.Select(x => x.n)), "finishers rank by time, then racers by distance");
-            Assert.IsTrue(Data.FmtTime(75.5) == "1:15.50" && Data.FmtTime(9.25) == "0:09.25", "time formatting");
+            Assert.IsTrue(Data.FmtTime(75.5) == "1:15.50" && Data.FmtTime(9.25) == "0:09.25" && Data.FmtTime(59.999) == "1:00.00", "time formatting");
         }
 
         [Test]

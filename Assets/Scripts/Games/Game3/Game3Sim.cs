@@ -45,6 +45,10 @@ namespace MoeGames.Game3
         public double Count = 3.6;  // countdown
         public bool Finished;
         public double EndT;
+        public readonly bool TimeTrial;
+        public readonly List<double> LapTimes = new List<double>();
+        double lapStart;
+        bool delivered;
         public string Msg = "";
         public double MsgT;
         readonly Func<double> rng;
@@ -53,28 +57,33 @@ namespace MoeGames.Game3
         public event Action<float> Shake;
         public event Action<List<RaceResultRow>, int, double> Done; // order, place, my time
 
-        public RaceSim(int track, string racer, Func<double> rng = null)
+        public RaceSim(int track, string racer, Func<double> rng = null, bool timeTrial = false)
         {
+            TimeTrial = timeTrial;
             this.rng = rng ?? Rand.Default;
             Tr = Data.TRACKS[Math.Max(0, Math.Min(Data.TRACKS.Length - 1, track))];
             Road = new Road(Tr.Pieces);
             Len = Road.Length;
             // Grid: the player starts 5th.
-            var order = Data.RACERS.Where(r => r.Id != racer).ToList();
-            order.Insert(4, Data.RACERS.FirstOrDefault(r => r.Id == racer) ?? Data.RACERS[0]);
+            var player = Data.RACERS.FirstOrDefault(r => r.Id == racer) ?? Data.RACERS[0];
+            var order = timeTrial ? new List<Racer>() : Data.RACERS.Where(r => r != player).ToList();
+            order.Insert(timeTrial ? 0 : 4, player);
             for (int i = 0; i < order.Count; i++)
             {
                 var r = order[i];
                 Karts.Add(new Kart
                 {
-                    R = r, You = r.Id == racer,
+                    R = r, You = r == player,
                     Z = Len - 600 - i * 520, X = i % 2 == 1 ? 0.45 : -0.45, Total = -600 - i * 520,
                     Skill = 0.86 + (7 - i) * 0.016 + this.rng() * 0.02, Line = (this.rng() - 0.5) * 0.5,
                 });
             }
             Me = Karts.First(k => k.You);
+            if (timeTrial) { Me.Z = 0; Me.Total = 0; Me.X = 0; }
             // Item box rows every quarter lap, props along the verge.
-            for (int q = 1; q <= 4; q++) foreach (var x in new[] { -0.55, 0, 0.55 }) Boxes.Add(new Box { Z = Len * (q - 0.5) / 4, X = x });
+            if (!timeTrial)
+                for (int q = 1; q <= 4; q++)
+                    foreach (var x in new[] { -0.55, 0, 0.55 }) Boxes.Add(new Box { Z = Len * (q - 0.5) / 4, X = x });
             for (double z = 0; z < Len; z += Data.SEGMENT * 6)
             {
                 Props.Add((z, -1.6 - this.rng() * 0.6));
@@ -91,6 +100,7 @@ namespace MoeGames.Game3
 
         public void Update(double dt, DriveInput input)
         {
+            if (delivered) return;
             dt = Math.Min(dt, 1.0 / 30);
             if (MsgT > 0) MsgT -= dt;
             if (Count > 0)
@@ -112,7 +122,7 @@ namespace MoeGames.Game3
             if (Finished)
             {
                 EndT += dt;
-                if (EndT > 3.2 && EndT - dt <= 3.2) FinishRace();
+                if (EndT > 3.2) { delivered = true; FinishRace(); }
             }
         }
 
@@ -145,7 +155,7 @@ namespace MoeGames.Game3
             }
             else if (k.DriftDir != 0)
             {
-                if (k.Drift > 1.6) { k.Boost = 1.4; Sound?.Invoke("boost"); Say("超級迦轉加速！", 0.8); }
+                if (k.Drift > 1.6) { k.Boost = 1.4; Sound?.Invoke("boost"); Say("超級漂移加速！", 0.8); }
                 else if (k.Drift > 0.8) { k.Boost = 0.8; Sound?.Invoke("boost"); }
                 k.Drift = 0; k.DriftDir = 0;
             }
@@ -198,13 +208,14 @@ namespace MoeGames.Game3
             k.Z = Wrap(k.Z + dz);
             k.Total += dz;
             double lap = Math.Floor(k.Total / Len);
-            if (lap > prevLap && lap >= 1)
+            if (lap > prevLap && lap >= 1 && k.FinishT < 0)
             {
                 k.Lap = (int)lap;
-                if (lap >= Data.LAPS && k.FinishT < 0)
+                if (k.You) { LapTimes.Add(T - lapStart); lapStart = T; }
+                if (lap >= Data.LAPS)
                 {
                     k.FinishT = T;
-                    if (k.You) { Finished = true; Say($"衝線！第 {Place(k) + 1} 名", 3); Sound?.Invoke("finish"); }
+                    if (k.You) { Finished = true; Say(TimeTrial ? "計時完賽！" : $"衝線！第 {Place(k) + 1} 名", 3); Sound?.Invoke("finish"); }
                 }
                 else if (k.You)
                 {

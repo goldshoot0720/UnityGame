@@ -11,7 +11,7 @@ chars = set()
 for f in glob.glob('Assets/Scripts/**/*.cs', recursive=True):
     chars |= set(open(f, encoding='utf-8').read())
 chars |= set(chr(c) for c in range(0x20, 0x7f)) | set('，。、！？：；「」『』（）《》〈〉…—～・＋－×÷％＄／')
-open(sys.argv[1], 'w', encoding='utf-8').write(''.join(sorted(c for c in chars if c.isprintable())))
+open(sys.argv[1], 'w', encoding='utf-8').write(''.join(sorted(c for c in chars if c.isprintable() or c == "　")))
 PY
 fonttools varLib.instancer "$TMP/var.ttf" wght=700 -o "$TMP/bold.ttf" -q
 pyftsubset "$TMP/bold.ttf" --text-file="$TMP/chars.txt" --output-file=Assets/Resources/Fonts/MoeFont.ttf --layout-features='*' --no-hinting

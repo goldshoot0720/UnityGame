@@ -26,7 +26,11 @@ namespace MoeGames
         public static bool Active { get; private set; }
         /// <summary>True while a finger that started on a control is down (the simulated mouse is ignored).</summary>
         public static bool PointerOnControls { get; private set; }
-        public static TouchLayout Layout;
+        static TouchLayout Layout => App.I && App.I.Current ? App.I.Current.Touch : null;
+        static bool HasBack => App.I && App.I.Current && !GuideBook.IsOpen;
+        public static bool RotationRequired => Active && Screen.height > Screen.width;
+        static TouchLayout previousLayout;
+        static bool wasGuide;
         static Vector2 stickCenter, stickPos;
         static int stickFinger = -1;
         static readonly Dictionary<int, KeyCode> fingerKeys = new Dictionary<int, KeyCode>();
@@ -50,20 +54,11 @@ namespace MoeGames
         static Vector2 StickHome => new Vector2(150, Gui.H - 150);
         static Rect BackRect => new Rect(Gui.W - 76, 8, 64, 44);
 
-        static List<(Rect r, string label, KeyCode key)> ButtonRects()
+        static Rect ButtonRect(int index)
         {
-            var list = new List<(Rect, string, KeyCode)>();
-            var lay = Layout;
-            if (lay == null) return list;
-            int n = lay.Buttons.Count;
-            // Arc of buttons in the bottom-right corner.
-            for (int i = 0; i < n; i++)
-            {
-                int row = i / 3, col = i % 3;
-                float x = Gui.W - 90 - col * (BtnR * 2 + 18) - row * 30, y = Gui.H - 90 - row * (BtnR * 2 + 14);
-                list.Add((new Rect(x - BtnR, y - BtnR, BtnR * 2, BtnR * 2), lay.Buttons[i].label, lay.Buttons[i].key));
-            }
-            return list;
+            int row = index / 3, col = index % 3;
+            float x = Gui.W - 90 - col * (BtnR * 2 + 18) - row * 30, y = Gui.H - 90 - row * (BtnR * 2 + 14);
+            return new Rect(x - BtnR, y - BtnR, BtnR * 2, BtnR * 2);
         }
 
         static Vector2 ToGui(Vector2 screen) => Gui.ScreenToGui(screen);
@@ -77,20 +72,34 @@ namespace MoeGames
             if (Input.touchCount > 0) Active = true;
             if (!Active) { PointerOnControls = false; return; }
             bool guide = GuideBook.IsOpen;
-            var buttons = ButtonRects();
+            var layout = Layout;
+            if (layout != previousLayout || guide != wasGuide || RotationRequired)
+            {
+                held.Clear();
+                prevHeld.Clear();
+                fingerKeys.Clear();
+                stickFinger = -1;
+                previousLayout = layout;
+                wasGuide = guide;
+            }
             bool anyOnControls = false;
             for (int i = 0; i < Input.touchCount; i++)
             {
                 var t = Input.GetTouch(i);
                 var p = ToGui(t.position);
-                if (t.phase == TouchPhase.Began)
+                if (t.phase == TouchPhase.Began && !RotationRequired)
                 {
-                    if (BackRect.Contains(p)) { fingerKeys[t.fingerId] = KeyCode.Escape; controlFingers.Add(t.fingerId); }
-                    else if (!guide && Layout != null)
+                    if (HasBack && BackRect.Contains(p)) { fingerKeys[t.fingerId] = KeyCode.Escape; controlFingers.Add(t.fingerId); }
+                    else if (!guide && layout != null)
                     {
-                        foreach (var b in buttons)
-                            if (Vector2.Distance(p, b.r.center) < BtnR * 1.15f) { fingerKeys[t.fingerId] = b.key; controlFingers.Add(t.fingerId); break; }
-                        if (!controlFingers.Contains(t.fingerId) && Layout.Joystick && stickFinger < 0 && p.x < Gui.W * 0.4f && p.y > Gui.H * 0.35f)
+                        for (int j = 0; j < layout.Buttons.Count; j++)
+                            if (Vector2.Distance(p, ButtonRect(j).center) < BtnR * 1.15f)
+                            {
+                                fingerKeys[t.fingerId] = layout.Buttons[j].key;
+                                controlFingers.Add(t.fingerId);
+                                break;
+                            }
+                        if (!controlFingers.Contains(t.fingerId) && layout.Joystick && stickFinger < 0 && p.x < Gui.W * 0.4f && p.y > Gui.H * 0.35f)
                         {
                             stickFinger = t.fingerId;
                             stickCenter = p;
@@ -117,14 +126,14 @@ namespace MoeGames
                 }
             }
             if (Input.touchCount == 0) { stickFinger = -1; fingerKeys.Clear(); controlFingers.Clear(); }
-            if (stickFinger >= 0)
+            if (stickFinger >= 0 && layout != null)
             {
                 var d = stickPos - stickCenter;
                 if (d.magnitude > StickR) { d = d.normalized * StickR; }
                 float dead = StickR * 0.3f;
                 if (d.x < -dead) held.Add(KeyCode.LeftArrow);
                 if (d.x > dead) held.Add(KeyCode.RightArrow);
-                if (!Layout.HorizontalOnly)
+                if (!layout.HorizontalOnly)
                 {
                     if (d.y < -dead) held.Add(KeyCode.UpArrow);
                     if (d.y > dead) held.Add(KeyCode.DownArrow);
@@ -142,13 +151,18 @@ namespace MoeGames
             {
                 Gui.Rect(0, 0, Gui.W, Gui.H, new Color(0, 0, 0, 0.85f));
                 Gui.Label("請將手機轉為橫向", Gui.W / 2, Gui.H / 2 - 20, 40, Js.Hex("#ffe066"), 0.5f, 0.5f, Color.black);
-                Gui.Label("⟲", Gui.W / 2, Gui.H / 2 + 50, 60, Color.white);
+                var phone = new Rect(Gui.W / 2 - 48, Gui.H / 2 + 30, 96, 50);
+                Gui.Panel(phone, ArcadeHub.Ink, ArcadeHub.Paper);
+                Gui.Circle(phone.xMax - 11, phone.center.y, 3, ArcadeHub.Lime);
                 return;
             }
             var faint = new Color(1, 1, 1, 0.18f);
             var ring = new Color(1, 1, 1, 0.45f);
-            Gui.Panel(BackRect, new Color(0, 0, 0, 0.45f), ring);
-            Gui.Label("返回", BackRect.center.x, BackRect.center.y, 18, Color.white);
+            if (HasBack)
+            {
+                Gui.Panel(BackRect, ArcadeHub.Ink, ring);
+                Gui.Label("返回", BackRect.center.x, BackRect.center.y, 18, Color.white);
+            }
             if (GuideBook.IsOpen || Layout == null) return;
             if (Layout.Joystick)
             {
@@ -158,12 +172,14 @@ namespace MoeGames
                 var k = stickFinger >= 0 ? c + Vector2.ClampMagnitude(stickPos - stickCenter, StickR) : c;
                 Gui.Circle(k.x, k.y, KnobR, new Color(1, 1, 1, 0.5f));
             }
-            foreach (var b in ButtonRects())
+            for (int i = 0; i < Layout.Buttons.Count; i++)
             {
+                var b = Layout.Buttons[i];
+                var center = ButtonRect(i).center;
                 bool on = held.Contains(b.key);
-                Gui.Circle(b.r.center.x, b.r.center.y, BtnR, on ? new Color(1, 0.9f, 0.4f, 0.6f) : faint);
-                Gui.Ring(b.r.center.x, b.r.center.y, BtnR, 3, ring);
-                Gui.Label(b.label, b.r.center.x, b.r.center.y, b.label.Length > 2 ? 16 : 20, Color.white, 0.5f, 0.5f, Color.black);
+                Gui.Circle(center.x, center.y, BtnR, on ? new Color(1, 0.9f, 0.4f, 0.6f) : faint);
+                Gui.Ring(center.x, center.y, BtnR, 3, ring);
+                Gui.Label(b.label, center.x, center.y, b.label.Length > 2 ? 16 : 20, Color.white, 0.5f, 0.5f, Color.black);
             }
         }
     }

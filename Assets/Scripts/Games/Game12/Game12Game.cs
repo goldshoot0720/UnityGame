@@ -8,7 +8,8 @@ namespace MoeGames.Game12
     [MoeGame(12)]
     public class Game12Game : MiniGame
     {
-        public override TouchLayout Touch => new TouchLayout().Button("水球", KeyCode.Space).Button("針", KeyCode.E);
+        readonly TouchLayout controls = new TouchLayout().Button("水球", KeyCode.Space).Button("針", KeyCode.E);
+        public override TouchLayout Touch => scr == Scr.Arena ? controls : null;
 
         enum Scr { Title, Select, Arena, Over }
 
@@ -99,6 +100,7 @@ namespace MoeGames.Game12
             winner = m.Winner ?? -1;
             lineup = ShowLineup(results.Select(r => r.Id).ToList(), "#1a3a5a", "#ffd46a", 1.5f, 1.6f);
             bool won = winner == 0;
+            RecordResult(won);
             if (won) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, Wave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, Wave.Triangle, 0.4f);
         }
@@ -121,13 +123,14 @@ namespace MoeGames.Game12
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Confirm || In.MouseDown(0)) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
+                    if (In.Confirm || Gui.TitleStartClick) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
                     break;
                 case Scr.Select:
                     if (In.Back) { GoTitle(); return; }

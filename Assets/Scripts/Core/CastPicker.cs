@@ -48,8 +48,7 @@ namespace MoeGames
                 var card = new Rect(foot.x - cw / 2, foot.y + 8, cw, cardH);
                 var hit = new Rect(card.x, head.y, cw, card.yMax - head.y);
                 int pk = Picks.IndexOf(ids[i]);
-                bool hov = Gui.Hover(hit);
-                if (hov) Cursor = i;
+                if (Gui.PointerMovedOver(hit)) Cursor = i;
                 bool cur = Cursor == i;
                 Gui.Panel(card, pk >= 0 ? Js.Hex("#1d4a7a", 0.93f) : Js.Hex("#0d1433", 0.85f),
                     cur ? Js.Hex("#ffe066") : pk >= 0 ? Js.Hex(pickColor) : new Color(1, 1, 1, 0.3f));
@@ -59,7 +58,7 @@ namespace MoeGames
                     Gui.Circle(card.x + 14, card.y + 14, 13, Js.Hex(pickColor));
                     Gui.Label((pk + 1).ToString(), card.x + 14, card.y + 14, 16, Color.white);
                 }
-                if (Gui.Clicked(hit)) Toggle(i, lineup[i]);
+                if (Gui.Clicked(hit)) { Cursor = i; Toggle(i, lineup[i]); }
             }
         }
 

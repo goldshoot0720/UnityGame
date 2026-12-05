@@ -28,7 +28,7 @@ namespace MoeGames
         {
             new GameInfo { Number = 1, Title = "萌友棒球對決", Genre = "棒球", Color = "#2a6fdb", Blurb = "三局制捕手視角棒球：看準球路揮棒、選球種投球。" },
             new GameInfo { Number = 2, Title = "萌友街頭 3x3", Genre = "3 對 3 籃球", Color = "#e0503a", Blurb = "半場 3 對 3 街頭籃球，先得 21 分獲勝。" },
-            new GameInfo { Number = 3, Title = "萌友卡丁車 GP", Genre = "賽車", Color = "#f2c14e", Blurb = "8 車 3 圈道具賽車：漂移集氣、衝刺魚、香蕉皮、無敵星。" },
+            new GameInfo { Number = 3, Title = "萌友卡丁車 GP", Genre = "賽車", Color = "#f2c14e", Blurb = "八人道具賽或單人計時賽，漂移過彎，挑戰三圈最佳時間。" },
             new GameInfo { Number = 4, Title = "萌友洛克英雄", Genre = "橫向動作", Color = "#3a5ba0", Blurb = "擊敗七位頭目奪取武器，攻破要塞與三段變形守護者。" },
             new GameInfo { Number = 5, Title = "萌友格鬥王", Genre = "格鬥", Color = "#b0303a", Blurb = "逐格判定格鬥：連段、指令必殺、超必殺，對電腦或雙人。" },
             new GameInfo { Number = 6, Title = "萌友戰棋・八方對決", Genre = "戰棋", Color = "#b57bff", Blurb = "4 對 4 回合制戰棋：地形、射程與反擊。" },
@@ -94,7 +94,15 @@ namespace MoeGames
         }
 
         /// <summary>Touch controls for phones / touch browsers (null = tap only).</summary>
-        public virtual TouchLayout Touch => TouchLayout.TapOnly;
+        public virtual TouchLayout Touch => null;
+
+        internal bool AtResult { get; private set; }
+
+        protected void RecordResult(bool won, bool showResultActions = true)
+        {
+            App.I.RecordResult(Number, won);
+            AtResult = showResultActions;
+        }
 
         /// <summary>Called once after the component is created.</summary>
         protected abstract void Begin();
@@ -105,6 +113,7 @@ namespace MoeGames
         /// <summary>Clear the 3D world (used when switching between a game's own screens).</summary>
         protected void ClearWorld()
         {
+            AtResult = false;
             Gui.Swallow();
             Prim.Clear(World);
         }

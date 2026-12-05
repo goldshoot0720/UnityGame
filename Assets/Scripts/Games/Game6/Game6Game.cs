@@ -10,7 +10,8 @@ namespace MoeGames.Game6
     [MoeGame(6)]
     public class Game6Game : MiniGame
     {
-        public override TouchLayout Touch => TouchLayout.TapOnly.Button("取消", KeyCode.Mouse1).Button("結束", KeyCode.E);
+        readonly TouchLayout controls = TouchLayout.TapOnly.Button("取消", KeyCode.Mouse1).Button("結束", KeyCode.E);
+        public override TouchLayout Touch => screen == Scr.Battle ? controls : null;
 
         protected override string Backdrop => "bg";
 
@@ -28,7 +29,7 @@ namespace MoeGames.Game6
         List<string> survivors = new List<string>();
 
         // select
-        readonly List<string> picks = new List<string>();
+        CastPicker picker;
         Chibi[] lineup;
 
         // battle
@@ -85,7 +86,7 @@ namespace MoeGames.Game6
         void GoSelect()
         {
             screen = Scr.Select;
-            picks.Clear();
+            picker = new CastPicker(Tactics.CHARS.Select(c => c.Key).ToList(), 4);
             lineup = ShowLineup(Cast.Ids, "#3a2a18", "#c9a46a", 1.35f, 1.4f);
         }
 
@@ -111,6 +112,7 @@ namespace MoeGames.Game6
             screen = Scr.Over;
             var ids = survivors.Count > 0 ? survivors : new List<string>(resultWin ? team : Cast.Ids.Where(k => !team.Contains(k)).Take(4));
             lineup = ShowLineup(ids, "#3a2a18", "#c9a46a", 1.5f, 1.6f);
+            RecordResult(resultWin);
             if (resultWin) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, Wave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, Wave.Triangle, 0.4f);
         }
@@ -491,17 +493,20 @@ namespace MoeGames.Game6
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (screen)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Confirm || In.MouseDown(0)) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
+                    if (In.Confirm || Gui.TitleStartClick) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
                     break;
                 case Scr.Select:
                     if (In.Back) { GoTitle(); return; }
-                    if (picks.Count == 4 && In.Down(KeyCode.Return)) StartBattle();
+                    if (In.UpDown) mapIndex = (mapIndex + Tactics.MAPS.Length - 1) % Tactics.MAPS.Length;
+                    if (In.DownDown) mapIndex = (mapIndex + 1) % Tactics.MAPS.Length;
+                    if (picker.UpdateKeys(lineup)) StartBattle();
                     break;
                 case Scr.Battle:
                     UpdateBattle(dt);
@@ -516,7 +521,7 @@ namespace MoeGames.Game6
         void StartBattle()
         {
             team.Clear();
-            team.AddRange(picks);
+            team.AddRange(picker.Picks);
             Sfx.Notes("G4 C5 E5 G5", 0.07f, Wave.Square, 0.3f);
             GoBattle();
         }
@@ -626,39 +631,21 @@ namespace MoeGames.Game6
         void DrawSelect()
         {
             float W = Gui.W, H = Gui.H, cx = W / 2;
-            Gui.Label($"選出 4 名出戰角色（{picks.Count}/4）— 其餘四位將成為對手", cx, 40, 30, Js.Hex("#ffe8b0"), 0.5f, 0.5f, Js.Hex("#2a1c10"));
-            for (int i = 0; i < Tactics.CHARS.Length; i++)
+            Gui.Label($"選出 4 名出戰角色（{picker.Picks.Count}/4）", cx, 40, 34, Js.Hex("#ffe8b0"), .5f, .5f, Js.Hex("#2a1c10"));
+            Gui.Label(TouchPad.Active ? "點選角色編隊，其餘四位將成為對手" : "← → 選人　Space 加入或移除　↑ ↓ 選戰場　Enter 出擊", cx, 82, 17, Color.white, .5f, .5f, Color.black);
+            picker.Draw(Cam, lineup, 120, (card, i) =>
             {
                 var c = Tactics.CHARS[i];
-                var foot = GuiAt(lineup[i].transform.position);
-                var head = GuiAt(lineup[i].transform.position + Vector3.up * 1.5f);
-                float cw = Mathf.Min(150, W / 8.6f);
-                var card = new Rect(foot.x - cw / 2, foot.y + 8, cw, 120);
-                int pk = picks.IndexOf(c.Key);
-                var hit = new Rect(foot.x - cw / 2, head.y, cw, card.yMax - head.y);
-                bool hov = Gui.Hover(hit);
-                Gui.Panel(card, pk >= 0 ? Js.Hex("#1d4a7a", 0.93f) : Js.Hex("#1c1428", 0.87f), pk >= 0 ? Js.Hex("#5cc8ff") : hov ? Js.Hex("#ffe066") : Js.Hex("#c9a46a", 0.53f));
                 Gui.Label($"{c.Name}｜{c.Role}", card.center.x, card.y + 16, 16, Color.white);
                 Gui.Label($"HP {c.Hp} 攻 {c.Atk} 防 {c.Def}", card.center.x, card.y + 38, 13, Js.Hex("#ffe8b0"));
                 Gui.Label($"移動 {c.Mov} 射程 {c.Rmin}-{c.Rmax}", card.center.x, card.y + 56, 13, Js.Hex("#ffe8b0"));
-                Gui.Label(c.Desc, card.center.x, card.y + 72, 11, Js.Hex("#cccccc"), 0.5f, 0f, null, cw - 10);
-                if (pk >= 0)
-                {
-                    Gui.Circle(card.x + 14, card.y + 14, 13, Js.Hex("#5cc8ff"));
-                    Gui.Label((pk + 1).ToString(), card.x + 14, card.y + 14, 16, Color.white);
-                }
-                if (Gui.Clicked(hit))
-                {
-                    if (pk >= 0) picks.RemoveAt(pk);
-                    else if (picks.Count < 4) { picks.Add(c.Key); lineup[i].Act("hop", 0.35f); }
-                    Sfx.Beep(pk >= 0 ? 440 : 700, 0.05f, Wave.Square, 0.2f);
-                }
-            }
+                Gui.Label(c.Desc, card.center.x, card.y + 72, 11, Js.Hex("#cccccc"), .5f, 0, null, card.width - 10);
+            }, "#5cc8ff");
             Gui.Label("戰場：", cx - 330, H - 120, 22, Color.white, 1f, 0.5f);
             for (int i = 0; i < Tactics.MAPS.Length; i++)
                 if (Gui.Button(new Rect(cx - 320 + i * 220, H - 146, 200, 52), Tactics.MAPS[i].Name, 22, null, null, mapIndex == i)) mapIndex = i;
-            bool ready = picks.Count == 4;
-            if (Gui.Button(new Rect(cx - 150, H - 78, 300, 58), ready ? "出擊！" : "請選滿 4 人", 28, ready ? Js.Hex("#b8742a") : Js.Hex("#555a70"), ready ? Js.Hex("#e0923a") : Js.Hex("#555a70")) && ready) StartBattle();
+            bool ready = picker.Ready;
+            if (Gui.Button(new Rect(cx - 150, H - 78, 300, 58), ready ? "出擊！" : "請選滿 4 人", 28, ready ? Js.Hex("#b8742a") : Js.Hex("#555a70"), ready ? Js.Hex("#e0923a") : Js.Hex("#555a70"), enabled: ready)) StartBattle();
         }
 
         void DrawBattle()

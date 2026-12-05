@@ -9,7 +9,8 @@ namespace MoeGames.Game10
     [MoeGame(10)]
     public class Game10Game : MiniGame
     {
-        public override TouchLayout Touch => new TouchLayout().Button("發射", KeyCode.Space);
+        readonly TouchLayout controls = new TouchLayout().Button("發射", KeyCode.Space);
+        public override TouchLayout Touch => scr == Scr.Battle ? controls : null;
 
         enum Scr { Title, Select, Battle, Over }
 
@@ -78,6 +79,7 @@ namespace MoeGames.Game10
             reason = b.Reason;
             lineup = ShowLineup(results.Select(r => r.Id).ToList(), "#3a5a2a", "#ffd84a", 1.5f, 1.6f);
             bool won = results.Count > 0 && results[0].You;
+            RecordResult(won);
             if (won) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, Wave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, Wave.Triangle, 0.4f);
         }
@@ -164,13 +166,14 @@ namespace MoeGames.Game10
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Confirm || In.MouseDown(0)) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
+                    if (In.Confirm || Gui.TitleStartClick) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoSelect(); }
                     break;
                 case Scr.Select:
                     if (In.Back) { GoTitle(); return; }

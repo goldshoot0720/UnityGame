@@ -9,7 +9,6 @@ namespace MoeGames.Game8
     [MoeGame(8)]
     public class Game8Game : MiniGame
     {
-        public override TouchLayout Touch => TouchLayout.TapOnly;
 
         protected override string Backdrop => "table";
 
@@ -34,7 +33,6 @@ namespace MoeGames.Game8
         float cpuT, busy, bannerT, endT = -1;
         string banner = "";
         string hover;
-        readonly List<(string uid, Rect r)> handRects = new List<(string, Rect)>();
         Rect endBtn;
         Transform table;
 
@@ -64,6 +62,8 @@ namespace MoeGames.Game8
             minionViews.Clear();
             bases.Clear();
             sel = null;
+            hover = null;
+            lunge = null;
             endT = -1;
             // The table.
             table = Prim.Empty("Table", World).transform;
@@ -84,6 +84,7 @@ namespace MoeGames.Game8
             resultTurns = b.Turn;
             var ids = resultWin == true ? new List<string> { "whale", "penguin", "glasses", "tshirt" } : new List<string> { "calico", "whitecat", "redcat", "sailor" };
             lineup = ShowLineup(ids, "#3a2a18", "#c9a46a", 1.4f, 1.6f);
+            RecordResult(resultWin == true);
             if (resultWin == true) Sfx.Notes("C5 E5 G5 C6 G5 C6:3", 0.1f, Wave.Square, 0.4f);
             else Sfx.Notes("G4 F4 E4 D4 C4:3", 0.14f, Wave.Triangle, 0.4f);
         }
@@ -188,13 +189,14 @@ namespace MoeGames.Game8
 
         void Update()
         {
+            if (In.Blocked) return;
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
             {
                 case Scr.Title:
                     if (In.Back) { ExitToHub(); return; }
-                    if (In.Confirm || In.MouseDown(0)) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoDuel(); }
+                    if (In.Confirm || Gui.TitleStartClick) { Sfx.Notes("C5 E5 G5", 0.07f, Wave.Square, 0.3f); GoDuel(); }
                     break;
                 case Scr.Duel: UpdateDuel(dt); break;
                 case Scr.Over:
@@ -313,7 +315,7 @@ namespace MoeGames.Game8
                     if (myTurn && Gui.Clicked(r)) ClickCharacter(m.Uid);
                 }
             DrawHero(CPU, cx, 70);
-            DrawHero(YOU, cx - 380, H - 92);
+            DrawHero(YOU, Mathf.Max(76, cx - 380), H - 92);
             if (myTurn && Gui.Clicked(new Rect(cx - 70, 10, 140, 120))) ClickCharacter("H1");
             // Enemy hand (backs) and decks.
             int eh = b.Players[CPU].Hand.Count;
@@ -329,24 +331,26 @@ namespace MoeGames.Game8
             // My hand.
             var hand = b.Players[YOU].Hand;
             Gui.Label($"目前法力 {b.Players[YOU].Mana}/{b.Players[YOU].MaxMana}　｜　卡牌左上藍色數字是所需法力", cx, H - CH - 26, 18, Js.Hex("#9fd2ff"), 0.5f, 0.5f, Color.black);
-            float hw = Mathf.Min(CW + 8, (W - 560) / Mathf.Max(1, hand.Count));
-            float hx = cx - (hand.Count - 1) * hw / 2 + 60;
-            handRects.Clear();
+            float left = Mathf.Max(154, cx - 300), right = W - 84;
+            float hw = Mathf.Clamp((right - left - CW) / Mathf.Max(1, hand.Count - 1), 10, CW + 8);
+            float hx = (left + right - (hand.Count - 1) * hw) / 2;
+            string previousHover = hover;
+            Rect hoverHit = default;
             hover = null;
             var mouse = Event.current.mousePosition;
             for (int i = hand.Count - 1; i >= 0; i--)
             {
                 var r0 = new Rect(hx + i * hw - CW / 2, H - CH - 12, CW, CH);
-                if (hover == null && r0.Contains(mouse)) hover = hand[i].Uid;
+                if (hand[i].Uid == previousHover) r0.yMin -= 40;
+                if (r0.Contains(mouse)) { hover = hand[i].Uid; hoverHit = r0; break; }
             }
             for (int i = 0; i < hand.Count; i++)
             {
                 var hc = hand[i];
                 var r = new Rect(hx + i * hw - CW / 2, H - CH - 12 + (hover == hc.Uid ? -40 : 0), CW, CH);
-                handRects.Add((hc.Uid, r));
                 DrawCard(Cards.Get(hc.CardId), r.x, r.y, 1, b.CanPlay(YOU, hc.Uid));
             }
-            if (myTurn && hover != null && Gui.Clicked(handRects.First(h => h.uid == hover).r))
+            if (myTurn && hover != null && Gui.Clicked(hoverHit))
             {
                 if (b.CanPlay(YOU, hover)) { Replay(b.PlayCard(YOU, hover)); sel = null; }
                 else
@@ -361,7 +365,7 @@ namespace MoeGames.Game8
             endBtn = new Rect(W - 190, H / 2 - 30, 160, 56);
             bool mine = b.Current == YOU;
             bool noMoves = mine && !b.HasAnyAction(YOU);
-            if (Gui.Button(endBtn, mine ? "結束回合" : "對手思考中…", 22, !mine ? Js.Hex("#555a70") : noMoves ? (Mathf.FloorToInt(t * 3) % 2 == 1 ? Js.Hex("#2f9e5a") : Js.Hex("#3fbf70")) : Js.Hex("#b8742a"), mine ? Js.Hex("#e0923a") : Js.Hex("#555a70")) && mine) EndTurn();
+            if (Gui.Button(endBtn, mine ? "結束回合" : "對手思考中…", 22, !mine ? Js.Hex("#555a70") : noMoves ? (Mathf.FloorToInt(t * 3) % 2 == 1 ? Js.Hex("#2f9e5a") : Js.Hex("#3fbf70")) : Js.Hex("#b8742a"), mine ? Js.Hex("#e0923a") : Js.Hex("#555a70"), enabled: myTurn)) EndTurn();
             if (hover != null)
             {
                 var hc = hand.FirstOrDefault(h => h.Uid == hover);
