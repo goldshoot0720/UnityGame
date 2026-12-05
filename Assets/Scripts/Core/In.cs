@@ -94,9 +94,10 @@ namespace MoeGames
         public static bool Down(KeyCode k) => !Blocked && (RawDown(k) || TouchPad.Down(k));
         public static bool Held(KeyCode k) => !Blocked && (RawHeld(k) || TouchPad.Held(k));
         public static bool Up(KeyCode k) => !Blocked && (RawUp(k) || TouchPad.Up(k));
-        public static bool MouseDown(int b = 0) => !Blocked && ((RawMouseDown(b) && !TouchPad.PointerOnControls) || (b == 1 && TouchPad.Down(KeyCode.Mouse1)));
-        public static bool MouseHeld(int b = 0) => !Blocked && ((RawMouseHeld(b) && !TouchPad.PointerOnControls) || (b == 1 && TouchPad.Held(KeyCode.Mouse1)));
-        public static bool MouseUp(int b = 0) => !Blocked && RawMouseUp(b);
+        static bool AllowRawPointer => !TouchPad.PointerOnControls && (!TouchPad.Active || Gui.Frame.Pixels.Contains(MousePos));
+        public static bool MouseDown(int b = 0) => !Blocked && ((RawMouseDown(b) && AllowRawPointer) || (b == 1 && TouchPad.Down(KeyCode.Mouse1)));
+        public static bool MouseHeld(int b = 0) => !Blocked && ((RawMouseHeld(b) && AllowRawPointer) || (b == 1 && TouchPad.Held(KeyCode.Mouse1)));
+        public static bool MouseUp(int b = 0) => !Blocked && RawMouseUp(b) && AllowRawPointer;
         public static float Scroll => Blocked ? 0f : RawScroll;
         public static bool AnyKeyDown => !Blocked && RawAnyKeyDown;
 

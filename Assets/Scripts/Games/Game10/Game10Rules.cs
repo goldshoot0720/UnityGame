@@ -380,7 +380,7 @@ namespace MoeGames.Game10
             Phase = Phase.Aim;
             plan = null;
             if (!t.You) PlanAi(t);
-            Say(t.You ? "輪到你了！按住 Space 蓄力，放開發射" : $"{t.Hero.Name} 的回合", 2);
+            Say(t.You ? "輪到你了！" : $"{t.Hero.Name} 的回合", 2);
             if (rng() < Rules.CRATE_CHANCE) Crates.Add(new Crate { X = 150 + rng() * (Rules.FIELD_W - 300), Y = -40, Kind = rng() < Rules.AMMO_SHARE ? "ammo" : "heal" });
         }
 

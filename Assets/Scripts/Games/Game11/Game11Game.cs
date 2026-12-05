@@ -10,7 +10,7 @@ namespace MoeGames.Game11
     [MoeGame(11)]
     public class Game11Game : MiniGame
     {
-        readonly TouchLayout controls = TouchLayout.TapOnly.Button("炸彈", KeyCode.X).Button("慢速", KeyCode.LeftShift);
+        readonly TouchLayout controls = new TouchLayout { Joystick = false, DragPlayfield = true }.Button("炸彈", KeyCode.X).Button("慢速", KeyCode.LeftShift);
         public override TouchLayout Touch => scr == Scr.Sortie ? controls : null;
 
         protected override string Backdrop => "space";
@@ -31,6 +31,7 @@ namespace MoeGames.Game11
         int stageReached;
 
         Transform ship;
+        Renderer[] shipRenderers;
         Chibi pilotView;
         readonly Dictionary<Enemy, Transform> enemyViews = new Dictionary<Enemy, Transform>();
         Transform bgRoot;
@@ -84,6 +85,7 @@ namespace MoeGames.Game11
             Prim.Box(ship, new Vector3(0, 0.25f, -0.4f), new Vector3(0.05f, 0.35f, 0.3f), hull);
             pilotView = SpawnChar(pilot, new Vector3(0, 0.15f, 0.1f), 0.7f, ship);
             pilotView.Face(Vector3.forward);
+            shipRenderers = ship.GetComponentsInChildren<Renderer>(true);
             float fov = 42f, dist = (float)Rules.PF_H * U / 2 / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad) + 1f;
             Rig.Set(new Vector3(0, dist, -3.2f), new Vector3(0, 0, 0.2f), fov);
         }
@@ -114,30 +116,34 @@ namespace MoeGames.Game11
             // Side walls hide the area outside the playfield.
             Prim.Box(bgRoot, new Vector3(-w / 2 - 3, 0, 0), new Vector3(6, 3, h * 3), Js.Hex("#05050f"));
             Prim.Box(bgRoot, new Vector3(w / 2 + 3, 0, 0), new Vector3(6, 3, h * 3), Js.Hex("#05050f"));
-            // Original scrolling background (two stacked copies, wrapped in SyncViews).
+            // The source artwork has different top and bottom edges. Mirror alternate tiles at each join.
             bgTiles.Clear();
-            for (int i = 0; i < 2; i++)
+            for (int i = 0; i < 3; i++)
             {
                 var d = Art.Decal(bgRoot, space ? "space" : "ocean", new Vector3(0, -1.1f, 0), w, 0);
                 if (!d) break;
                 d.sortingOrder = -50;
-                bgTiles.Add(d.transform);
+                bgTiles.Add(d);
             }
             bgStage = stage;
         }
 
-        readonly List<Transform> bgTiles = new List<Transform>();
+        readonly List<SpriteRenderer> bgTiles = new List<SpriteRenderer>(3);
 
         void ScrollBackground()
         {
-            if (bgTiles.Count < 2) return;
+            if (bgTiles.Count == 0) return;
             float w = (float)Rules.PF_W * U;
-            var sr = bgTiles[0].GetComponent<SpriteRenderer>();
-            float h = w * sr.sprite.rect.height / sr.sprite.rect.width;
-            float off = (scroll * U) % h;
-            // Tile 1 covers the field at off = 0; both slide down and wrap seamlessly after one tile height.
+            var rect = bgTiles[0].sprite.rect;
+            float h = w * rect.height / rect.width;
+            float cycle = Mathf.Repeat(scroll * U, h * 2);
+            float off = cycle % h;
             float top = (float)Rules.PF_H * U * 0.5f;
-            for (int i = 0; i < 2; i++) bgTiles[i].localPosition = new Vector3(0, -1.1f, top + h / 2 - off - i * h);
+            for (int i = 0; i < bgTiles.Count; i++)
+            {
+                bgTiles[i].flipY = (i % 2 == 0) != (cycle >= h);
+                bgTiles[i].transform.localPosition = new Vector3(0, -1.1f, top + h / 2 - off - i * h);
+            }
         }
 
         void Update()
@@ -164,15 +170,18 @@ namespace MoeGames.Game11
                         Slow = In.Held(KeyCode.LeftShift, KeyCode.RightShift),
                         Bomb = In.Down(KeyCode.X, KeyCode.Space),
                     };
-                    if (In.MouseHeld(0))
+                    Vector2 screen = In.MousePos;
+                    bool drag = TouchPad.HasTouches ? TouchPad.TryGetDrag(out screen) : In.MouseHeld();
+                    if (drag)
                     {
-                        var ray = Cam.ScreenPointToRay(In.MousePos);
+                        var ray = Cam.ScreenPointToRay(screen);
                         if (new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float d))
                         {
                             var p = ray.GetPoint(d);
                             k.Drag = true;
                             k.DragX = p.x / U + Rules.PF_W / 2;
-                            k.DragY = Rules.PF_H / 2 - p.z / U + 70;
+                            // Keep the aircraft visible above a finger. A mouse aims directly at its cursor.
+                            k.DragY = Rules.PF_H / 2 - p.z / U - (TouchPad.HasTouches ? 70 : 0);
                         }
                     }
                     if (s.Update(dt, k)) { GoOver(); return; }
@@ -213,8 +222,7 @@ namespace MoeGames.Game11
             ship.gameObject.SetActive(alive);
             ship.localPosition = W(s.Px, s.Py, 0.3f);
             ship.localRotation = Quaternion.Euler(0, 0, -((In.Held(KeyCode.RightArrow, KeyCode.D) ? 1 : 0) - (In.Held(KeyCode.LeftArrow, KeyCode.A) ? 1 : 0)) * 20);
-            foreach (var r in ship.GetComponentsInChildren<Renderer>()) r.enabled = !blink;
-            if (alive && s.Focus) Instanced.Add(W(s.Px, s.Py, 0.9f), Vector3.one * 0.16f, Color.white);
+            foreach (var r in shipRenderers) r.enabled = !blink;
             // Orbiting pages.
             int n = Rules.Orbiters(s.Pilot.Shot, s.Power);
             for (int k = 0; k < n && alive; k++) { var (ox, oy) = s.OrbiterPos(k, n); Instanced.Add(W(ox, oy, 0.4f), new Vector3(0.35f, 0.05f, 0.45f), Js.Hex("#f2e2b6"), true, true, Quaternion.Euler(0, t * 200, 0)); }
@@ -314,6 +322,17 @@ namespace MoeGames.Game11
 
         void DrawHud(float W0, float H)
         {
+            if (s.Alive && (s.Focus || s.Invuln > 0))
+            {
+                var center = Gui.WorldToGui(Cam, ship.position);
+                if (s.Invuln > 0)
+                    Gui.Ring(center.x, center.y, 21 + 2 * Mathf.Sin(t * 12), 2, new Color(.5f, .94f, 1f, .85f));
+                if (s.Focus)
+                {
+                    Gui.Circle(center.x, center.y, 5, Color.black);
+                    Gui.Circle(center.x, center.y, 3, Color.white);
+                }
+            }
             var tl = Gui.WorldToGui(Cam, W(0, 0));
             var br = Gui.WorldToGui(Cam, W(Rules.PF_W, Rules.PF_H));
             float lx = tl.x - 10, rx = br.x + 10;
@@ -330,7 +349,7 @@ namespace MoeGames.Game11
                 float bw = Mathf.Max(200, br.x - tl.x - 40);
                 Gui.Bar(new Rect(W0 / 2 - bw / 2, 16, bw, 12), (float)(boss.Hp / boss.Max), Js.Hex("#ff5ad0"));
             }
-            if (s.Phase == Phase.Intro) Gui.Banner($"{Rules.STAGES[s.Stage].Year}　{Rules.STAGES[s.Stage].Name}", "方向鍵移動　Shift 精準移動　X／Space 炸彈　自動射擊");
+            if (s.Phase == Phase.Intro) Gui.Banner($"{Rules.STAGES[s.Stage].Year}　{Rules.STAGES[s.Stage].Name}", TouchPad.Active ? "拖曳移動　按住慢速微調　點炸彈清除敵彈" : "方向鍵移動　Shift 精準移動　X／Space 炸彈　自動射擊");
             if (s.Phase == Phase.Warning && Mathf.FloorToInt(t * 4) % 2 == 0) Gui.Banner("WARNING", "巨大敵機接近中！", -1, Js.Hex("#ff4a4a"));
             if (s.Phase == Phase.Clear) Gui.Banner("STAGE CLEAR", $"通關獎勵 +{s.Bonus:N0}");
             if (s.Phase == Phase.Over) Gui.Banner("GAME OVER", null, -1, Js.Hex("#ff8a80"));

@@ -133,7 +133,7 @@ namespace MoeGames.Game9
                 }
             }
             Rig.Viewport(new Rect(0, 0, 1f - PanelFrac, 1));
-            float aspect = Screen.width * (1f - PanelFrac) / Mathf.Max(1f, Screen.height);
+            float aspect = Gui.W * (1f - PanelFrac) / Gui.H;
             float dist = Mathf.Max(13f, 12.5f / Mathf.Max(0.8f, aspect));
             Rig.Set(new Vector3(0, dist * 0.9f, -dist * 0.55f), new Vector3(0, 0, 0.3f), 42f);
         }

@@ -340,8 +340,8 @@ namespace MoeGames.Game11
             // Touch / mouse: drag the ship (it sits a little above the finger).
             if (k.Drag)
             {
-                double tx = k.DragX, ty = k.DragY - 70, ddx = tx - Px, ddy = ty - Py, d = Js.Hypot(ddx, ddy);
-                if (d > 2) { double m = Math.Min(d, Rules.SPEED * 1.3 * dt); Px += ddx / d * m; Py += ddy / d * m; }
+                double ddx = k.DragX - Px, ddy = k.DragY - Py, d = Js.Hypot(ddx, ddy);
+                if (d > 2) { double m = Math.Min(d, sp * 1.3 * dt); Px += ddx / d * m; Py += ddy / d * m; }
             }
             Px = Js.Clamp(Px, 16, Rules.PF_W - 16); Py = Js.Clamp(Py, 30, Rules.PF_H - 24);
             if (k.Bomb) UseBomb();

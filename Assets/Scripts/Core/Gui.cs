@@ -10,9 +10,28 @@ namespace MoeGames
     public static class Gui
     {
         public const float RefH = 720f;
-        public static float Scale => Screen.height / RefH;
+        static HudFrame frame;
+        static int frameNumber = -1;
+        static bool hadToolbar, hadTouch;
+        internal static HudFrame Frame
+        {
+            get
+            {
+                bool touch = TouchPad.Active, toolbar = TouchPad.HasToolbar;
+                if (Time.frameCount != frameNumber || toolbar != hadToolbar || touch != hadTouch)
+                {
+                    var size = new Vector2(Mathf.Max(1, Screen.width), Mathf.Max(1, Screen.height));
+                    frame = new HudFrame(size, touch ? Screen.safeArea : new Rect(Vector2.zero, size), toolbar);
+                    frameNumber = Time.frameCount;
+                    hadToolbar = toolbar;
+                    hadTouch = touch;
+                }
+                return frame;
+            }
+        }
+        public static float Scale => Frame.Scale;
         /// <summary>Virtual width (depends on aspect ratio).</summary>
-        public static float W => Screen.width / Scale;
+        public static float W => Frame.Width;
         public static float H => RefH;
 
         static Font font;
@@ -118,21 +137,22 @@ namespace MoeGames
         /// <summary>Call at the top of OnGUI: sets the virtual-resolution matrix.</summary>
         public static void Begin()
         {
-            float s = Scale;
-            GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
+            var viewport = Frame;
+            GUI.matrix = Matrix4x4.TRS(viewport.Origin, Quaternion.identity, new Vector3(viewport.Scale, viewport.Scale, 1));
             GUI.color = Color.white;
         }
 
         public static Vector2 Mouse => Event.current != null ? Event.current.mousePosition : ScreenToGui(In.MousePos);
 
         /// <summary>Screen pixels (origin bottom-left) → virtual GUI coordinates (origin top-left).</summary>
-        public static Vector2 ScreenToGui(Vector2 screen) => new Vector2(screen.x / Scale, (Screen.height - screen.y) / Scale);
+        public static Vector2 ScreenToGui(Vector2 screen) => Frame.ToGui(screen);
 
         /// <summary>World → virtual GUI coordinates; z is the camera depth (negative = behind).</summary>
         public static Vector3 WorldToGui(Camera cam, Vector3 world)
         {
             var sp = cam.WorldToScreenPoint(world);
-            return new Vector3(sp.x / Scale, (Screen.height - sp.y) / Scale, sp.z);
+            var point = ScreenToGui(sp);
+            return new Vector3(point.x, point.y, sp.z);
         }
 
         static bool Repaint => Event.current != null && Event.current.type == EventType.Repaint;
@@ -193,10 +213,16 @@ namespace MoeGames
             var old = GUI.color;
             GUI.color = c;
             float ang = Mathf.Atan2(dy, dx) * Mathf.Rad2Deg;
-            GUIUtility.RotateAroundPivot(ang, new Vector2(x1, y1) * Scale);
+            RotateAround(ang, new Vector2(x1, y1));
             GUI.DrawTexture(new Rect(x1, y1 - width / 2, len, width), White);
             GUI.matrix = m;
             GUI.color = old;
+        }
+
+        public static void RotateAround(float angle, Vector2 pivot)
+        {
+            GUI.matrix = GUI.matrix * Matrix4x4.TRS(pivot, Quaternion.Euler(0, 0, angle), Vector3.one)
+                * Matrix4x4.Translate(-pivot);
         }
 
         public static void Bar(Rect r, float frac, Color fill, Color? back = null)
@@ -344,11 +370,11 @@ namespace MoeGames
             if (sub != null) Label(sub, W / 2, y + 36, 24, Color.white);
         }
 
-        static Rect TitleGuideRect => new Rect(W - (TouchPad.Active ? 224 : 150), 14, 132, 44);
-        public static bool TitleStartClick => In.MouseDown() && !TitleGuideRect.Contains(In.GuiMouse);
+        static Rect TitleGuideRect => new Rect(W - 150, 14, 132, 44);
+        public static bool TitleStartClick => In.MouseDown() && (TouchPad.HasToolbar || !TitleGuideRect.Contains(In.GuiMouse));
         public static void TitleGuide()
         {
-            if (Button(TitleGuideRect, "遊戲指南", 18, ArcadeHub.Ink)) GuideBook.OpenCurrent();
+            if (!TouchPad.HasToolbar && Button(TitleGuideRect, "遊戲指南", 18, ArcadeHub.Ink)) GuideBook.OpenCurrent();
         }
 
         /// <summary>Keep the original logo and 3D cast visible above a persistent start prompt.</summary>

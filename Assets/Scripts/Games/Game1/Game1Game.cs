@@ -376,7 +376,7 @@ namespace MoeGames.Game1
                 if (In.UpHeld) cur.y -= sp * ratio;
                 if (In.DownHeld) cur.y += sp * ratio;
                 var mp = In.MousePos;
-                if ((mp - lastMouse).sqrMagnitude > 0.25f)
+                if (!TouchPad.PointerOnControls && !OverPitchButtons() && (mp - lastMouse).sqrMagnitude > 0.25f)
                 {
                     var z = MouseZone();
                     if (z.HasValue) cur = z.Value;
@@ -644,7 +644,7 @@ namespace MoeGames.Game1
             void Base(float x, float y, bool on)
             {
                 var m = GUI.matrix;
-                GUIUtility.RotateAroundPivot(45, new Vector2(x, y) * Gui.Scale);
+                Gui.RotateAround(45, new Vector2(x, y));
                 Gui.Rect(x - 10, y - 10, 20, 20, on ? Js.Hex("#ffcf4a") : new Color(1, 1, 1, 0.2f));
                 GUI.matrix = m;
             }

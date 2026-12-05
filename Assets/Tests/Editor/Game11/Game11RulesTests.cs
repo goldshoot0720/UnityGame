@@ -9,6 +9,23 @@ namespace MoeGames.Tests
     public class Game11RulesTests
     {
         [Test]
+        public void SlowDragMovesHalfTheDistanceAndCanBombInTheSameFrame()
+        {
+            var normal = new Sortie("whale", Rand.Seeded(11));
+            var slow = new Sortie("whale", Rand.Seeded(11));
+            double start = normal.Px;
+            int bombs = slow.Bombs;
+            var k = new ShipInput { Drag = true, DragX = start + 100, DragY = normal.Py };
+            normal.Update(1.0 / 60, k);
+            k.Slow = true;
+            k.Bomb = true;
+            slow.Update(1.0 / 60, k);
+            Assert.Greater(slow.Px, start);
+            Assert.AreEqual((normal.Px - start) / 2, slow.Px - start, .00001);
+            Assert.AreEqual(bombs - 1, slow.Bombs);
+        }
+
+        [Test]
         public void Pilots()
         {
             Assert.IsTrue(Rules.PILOTS.Length == 8 && Rules.PILOTS.All(p => Cast.IndexOf(p.Id) >= 0) && Rules.PILOTS.Select(p => p.Shot).Distinct().Count() == 8, "eight pilots with art and eight distinct shot types");

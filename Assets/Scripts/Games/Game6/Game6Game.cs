@@ -183,7 +183,7 @@ namespace MoeGames.Game6
             Rig.Viewport(new Rect(0, 0, 1f - PanelFrac, 1));
             var center = new Vector3(Tactics.COLS / 2f, 0, Tactics.ROWS / 2f - 0.3f);
             float vfov = 40f, pitch = 58f * Mathf.Deg2Rad;
-            float aspect = Screen.width * (1f - PanelFrac) / Mathf.Max(1f, Screen.height);
+            float aspect = Gui.W * (1f - PanelFrac) / Gui.H;
             float tanV = Mathf.Tan(vfov * 0.5f * Mathf.Deg2Rad);
             float distW = (Tactics.COLS / 2f + 0.6f) / (tanV * aspect);
             float distH = (Tactics.ROWS / 2f + 0.8f) * Mathf.Sin(pitch) / tanV;

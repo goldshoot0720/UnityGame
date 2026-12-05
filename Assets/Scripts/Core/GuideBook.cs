@@ -57,7 +57,7 @@ namespace MoeGames
             measuredWidth = -1;
         }
         static float scroll;
-        static float savedScale = 1f;
+
 
         public static GameGuide Get(int n)
         {
@@ -95,10 +95,9 @@ namespace MoeGames
             open = g;
             sections = g.Sections;
             SelectTab(0);
-            if (!IsOpen) savedScale = Time.timeScale;
             IsOpen = true;
             Gui.ModalOpen = true;
-            Time.timeScale = 0f;
+            App.I?.SyncPause();
             Gui.Swallow();
         }
 
@@ -117,7 +116,7 @@ namespace MoeGames
             open = null;
             In.ConsumeFrame();
             Gui.ModalOpen = false;
-            Time.timeScale = savedScale;
+            App.I?.SyncPause();
             Gui.Swallow();
         }
 
@@ -126,7 +125,7 @@ namespace MoeGames
         {
             if (!IsOpen)
             {
-                if (!In.Blocked && In.RawDown(KeyCode.G)) OpenCurrent();
+                if (In.Down(KeyCode.G)) OpenCurrent();
                 return;
             }
             if (In.RawDown(KeyCode.Escape) || In.RawDown(KeyCode.G) || TouchPad.Down(KeyCode.Escape)) { Close(); return; }
@@ -155,7 +154,7 @@ namespace MoeGames
             Gui.Label($"遊戲指南   /   {info.Number:00}", px + 22, 48, 15, ArcadeHub.Lime, 0, .5f);
             float titleSize = Mathf.Min(29, 29 * (pw - 140) / Mathf.Max(1, Gui.Measure(info.Title, 29).x));
             Gui.Label(info.Title, px + 22, 82, titleSize, ArcadeHub.Paper, 0, .5f);
-            if (Gui.Button(new Rect(sheet.xMax - 108, 44, 88, 44), "關閉", 18, ArcadeHub.Ink))
+            if (!TouchPad.HasToolbar && Gui.Button(new Rect(sheet.xMax - 108, 44, 88, 44), "關閉", 18, ArcadeHub.Ink))
             {
                 Gui.EndModal();
                 Close();

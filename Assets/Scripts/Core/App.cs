@@ -18,6 +18,16 @@ namespace MoeGames
         const string SavePrefix = "MoeGames.Arcade.";
         string toast;
         float toastT;
+        bool paused;
+        float resumeScale;
+        internal void SyncPause()
+        {
+            bool shouldPause = GuideBook.IsOpen || TouchPad.RotationRequired;
+            if (paused == shouldPause) return;
+            paused = shouldPause;
+            if (paused) { resumeScale = Time.timeScale; Time.timeScale = 0; }
+            else { Time.timeScale = resumeScale; In.ConsumeFrame(); }
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void AutoBoot()
@@ -142,6 +152,7 @@ namespace MoeGames
 
         void Update()
         {
+            SyncPause();
             Gui.TrackPointer();
             GuideBook.Tick();
             if (In.Blocked) return;

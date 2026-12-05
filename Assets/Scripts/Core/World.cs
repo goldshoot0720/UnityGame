@@ -200,6 +200,7 @@ namespace MoeGames
     public class CamRig : MonoBehaviour
     {
         public Camera Cam { get; private set; }
+        Rect viewport = new Rect(0, 0, 1, 1);
         Vector3 basePos;
         Quaternion baseRot;
         float shakeAmp, shakeTime, shakeDur;
@@ -247,7 +248,17 @@ namespace MoeGames
         }
 
         /// <summary>Normalised viewport rect (e.g. render the 3D board only on the left 2/3).</summary>
-        public void Viewport(Rect r) => Cam.rect = r;
+        public void Viewport(Rect r)
+        {
+            viewport = r;
+            ApplyViewport();
+        }
+
+        void ApplyViewport()
+        {
+            var visible = Gui.Frame.Viewport(viewport);
+            if (Cam.rect != visible) Cam.rect = visible;
+        }
 
         public void Background(Color c)
         {
@@ -261,7 +272,7 @@ namespace MoeGames
             shakeTime = shakeDur = duration;
         }
 
-        void LateUpdate() => Apply();
+        void LateUpdate() { ApplyViewport(); Apply(); }
 
         void Apply()
         {

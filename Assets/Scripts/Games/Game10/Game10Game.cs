@@ -9,7 +9,7 @@ namespace MoeGames.Game10
     [MoeGame(10)]
     public class Game10Game : MiniGame
     {
-        readonly TouchLayout controls = new TouchLayout().Button("發射", KeyCode.Space);
+        readonly TouchLayout controls = new TouchLayout().Button("發射", KeyCode.Space).Button("看左", KeyCode.Q).Button("看右", KeyCode.E);
         public override TouchLayout Touch => scr == Scr.Battle ? controls : null;
 
         enum Scr { Title, Select, Battle, Over }
@@ -164,9 +164,21 @@ namespace MoeGames.Game10
             mesh.RecalculateBounds();
         }
 
+        void CancelCharge()
+        {
+            if (scr != Scr.Battle || b == null || !b.Charging) return;
+            b.Charging = false;
+            b.Tk.Power = 0;
+        }
+
+        void OnApplicationFocus(bool focused)
+        {
+            if (!focused) CancelCharge();
+        }
+
         void Update()
         {
-            if (In.Blocked) return;
+            if (In.Blocked) { CancelCharge(); return; }
             float dt = Time.deltaTime;
             t += dt;
             switch (scr)
@@ -188,6 +200,7 @@ namespace MoeGames.Game10
                         FirePressed = In.Down(KeyCode.Space), FireHeld = In.Held(KeyCode.Space),
                         PanL = In.Held(KeyCode.Q), PanR = In.Held(KeyCode.E), Pick = In.DigitDown,
                     };
+                    if (!k.FireHeld && !In.Up(KeyCode.Space)) CancelCharge();
                     if (b.Update(dt, k)) { GoOver(); return; }
                     SyncViews(dt);
                     break;
@@ -308,22 +321,31 @@ namespace MoeGames.Game10
             float wf = (float)(b.Wind / Rules.MAX_WIND);
             Gui.Rect(cx + Mathf.Min(0, wf) * 90, 46, Mathf.Abs(wf) * 90, 10, Js.Hex("#7fe0ff"));
             // Current tank panel.
-            Gui.Panel(new Rect(16, H - 150, 360, 134));
-            Gui.Label($"{cur.Hero.Name}{(cur.You ? "（你）" : "")}　第 {b.Turn} 回合", 30, H - 132, 18, Js.Hex(cur.Color), 0f, 0.5f);
-            Gui.Label($"角度 {cur.Elev:F0}°　燃料 {cur.Fuel:F0}　時間 {Mathf.Max(0, Mathf.CeilToInt((float)b.Clock))}", 30, H - 106, 15, Color.white, 0f, 0.5f);
-            Gui.Label("力道", 30, H - 80, 15, Color.white, 0f, 0.5f);
-            Gui.Bar(new Rect(70, H - 88, 290, 16), (float)(cur.Power / 100), Js.Hex("#ffb13d"));
-            if (cur.LastPower > 0) Gui.Rect(70 + 290 * (float)(cur.LastPower / 100) - 1, H - 92, 3, 24, Color.white);
+            bool mobile = TouchPad.Active;
+            float panelWidth = mobile ? Mathf.Min(360, W0 * .35f) : 360;
+            var panel = new Rect(16, mobile ? 12 : H - 150, panelWidth, mobile ? 194 : 134);
+            Gui.Panel(panel);
+            float left = panel.x + 14, top = panel.y;
+            Gui.Label($"{cur.Hero.Name}{(cur.You ? "（你）" : "")}　第 {b.Turn} 回合", left, top + 18, 18, Js.Hex(cur.Color), 0f, 0.5f);
+            Gui.Label($"角度 {cur.Elev:F0}°　燃料 {cur.Fuel:F0}　時間 {Mathf.Max(0, Mathf.CeilToInt((float)b.Clock))}", left, top + 44, 15, Color.white, 0f, 0.5f);
+            Gui.Label("力道", left, top + 70, 15, Color.white, 0f, 0.5f);
+            var power = new Rect(left + 40, top + 62, panel.width - 70, 16);
+            Gui.Bar(power, (float)(cur.Power / 100), Js.Hex("#ffb13d"));
+            if (cur.LastPower > 0) Gui.Rect(power.x + power.width * (float)(cur.LastPower / 100) - 1, top + 58, 3, 24, Color.white);
+            int columns = mobile ? 2 : 4;
+            float spacing = (panel.width - 24) / columns;
             for (int i = 0; i < 4; i++)
             {
                 var w = cur.Weapons[i];
-                var r = new Rect(30 + i * 84, H - 64, 80, 42);
+                var r = new Rect(left + (i % columns) * spacing, top + 86 + (i / columns) * 50, spacing - 4, mobile ? 46 : 42);
                 string uses = cur.Uses[i] < 0 ? "∞" : cur.Uses[i].ToString();
-                if (Gui.Button(r, $"{i + 1}.{w.Name}\n{uses}", 12, cur.Uses[i] == 0 ? Js.Hex("#444455") : Js.Hex("#26304f"), null, cur.Weapon == i) && cur.You) b.Pick(cur, i);
+                string label = mobile ? $"{w.Name}　{uses}" : $"{i + 1}.{w.Name}\n{uses}";
+                if (Gui.Button(r, label, mobile ? 16 : 12, cur.Uses[i] == 0 ? Js.Hex("#444455") : Js.Hex("#26304f"),
+                    null, cur.Weapon == i, cur.You && b.Phase == Phase.Aim)) b.Pick(cur, i);
             }
             DrawAimArc(cx);
             if (b.MsgT > 0) { var c = Color.white; c.a = Mathf.Clamp01((float)b.MsgT * 2); Gui.Label(b.Msg, cx, 100, 26, c, 0.5f, 0.5f, Color.black); }
-            Gui.Label("A/D 移動　W/S 角度　按住 Space 蓄力放開發射　拋物線是落點參考　1–4 武器　Q/E 看地圖", cx, H - 10, 14, Color.white, 0.5f, 1f, Color.black);
+            Gui.Label(mobile ? "搖桿移動與調整角度　按住發射蓄力，放開出手" : "A/D 移動　W/S 角度　按住 Space 蓄力放開發射　拋物線是落點參考　1–4 武器　Q/E 看地圖", cx, H - 10, 14, Color.white, 0.5f, 1f, Color.black);
         }
 
         /// <summary>Dotted flight path for the human tanker. Idle aim uses the previous shot's power
